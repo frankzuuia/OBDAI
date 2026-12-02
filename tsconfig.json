@@ -17,5 +17,10 @@
   "include": [
     "packages/**/*.ts",
     "qa/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "supabase/functions"
   ]
 }
