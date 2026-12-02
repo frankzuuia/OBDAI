@@ -1,0 +1,32 @@
+{
+  "name": "obdai-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "obdAI Enterprise Multi-Tenant Automotive Diagnostic Platform",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run packages/obd-core/tests",
+    "test:coverage": "vitest run packages/obd-core/tests --coverage",
+    "test:mutation": "stryker run",
+    "test:integration": "vitest run qa/tests/supabase-multitenant-live.test.ts",
+    "test:gherkin": "node --experimental-strip-types qa/scripts/verify-gherkin-matrix.ts",
+    "qa:block1": "npm run typecheck && npm run test:coverage && npm run test:mutation && npm run test:gherkin && npm run test:integration"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.95.0"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8",
+    "qs": "^6.16.1"
+  }
+}

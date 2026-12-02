@@ -1,0 +1,41 @@
+# Environment & Secrets (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+local.properties
+service-account*.json
+
+# Node / TypeScript / Stryker Mutation Testing
+node_modules/
+dist/
+coverage/
+.stryker-tmp/
+reports/mutation/html/
+qa/reports/mutation-report.json
+*.tsbuildinfo
+
+# Android / Gradle / Kotlin
+.gradle/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Supabase Local Temp
+supabase/.branches/
+supabase/.temp/
+
+# IDEs & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
