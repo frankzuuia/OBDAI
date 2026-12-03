@@ -20,6 +20,7 @@ qa/reports/mutation-report.json
 
 # Android / Gradle / Kotlin
 .gradle/
+.kotlin/
 **/build/
 captures/
 .externalNativeBuild/

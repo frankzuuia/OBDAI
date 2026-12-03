@@ -1,11 +1,13 @@
 {
   "name": "obdai-monorepo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "obdAI Enterprise Multi-Tenant Automotive Diagnostic Platform",
   "scripts": {
     "sync:edge": "node --experimental-strip-types qa/scripts/build-edge-bundle.ts",
+    "ensure:android-sdk": "powershell -NoProfile -ExecutionPolicy Bypass -File qa/scripts/ensure-android-sdk.ps1",
+    "test:android": "powershell -NoProfile -Command \"Push-Location android; try { ./gradlew.bat :obd-engine:test :obd-engine:koverVerify :obd-engine:pitest :app:testDebugUnitTest :app:assembleDebug --no-daemon } finally { Pop-Location }\"",
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run packages/obd-core/tests packages/ai-orchestrator/tests",
     "test:coverage": "vitest run packages/obd-core/tests packages/ai-orchestrator/tests --coverage",
@@ -13,7 +15,8 @@
     "test:integration": "vitest run qa/tests/supabase-multitenant-live.test.ts qa/tests/edge-copilot-live.test.ts",
     "test:gherkin": "node --experimental-strip-types qa/scripts/verify-gherkin-matrix.ts",
     "qa:block1": "npm run typecheck && npm run test:coverage && npm run test:mutation && npm run test:gherkin && npm run test:integration",
-    "qa:block2": "npm run sync:edge && npm run typecheck && npm run test:coverage && npm run test:mutation && npm run test:gherkin && npm run test:integration"
+    "qa:block2": "npm run sync:edge && npm run typecheck && npm run test:coverage && npm run test:mutation && npm run test:gherkin && npm run test:integration",
+    "qa:block3": "npm run ensure:android-sdk && npm run test:gherkin && npm run test:android"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.95.0"

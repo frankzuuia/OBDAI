@@ -1,0 +1,713 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "a95df4b3576d283787bdba5b484d0db0",
+    "entities": [
+      {
+        "tableName": "local_vehicles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `vin` TEXT, `make` TEXT NOT NULL, `model` TEXT NOT NULL, `model_year` INTEGER NOT NULL, `displacement_liters` REAL, `ignition_type` TEXT NOT NULL, `unit_alias` TEXT NOT NULL, `updated_at_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vin",
+            "columnName": "vin",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "make",
+            "columnName": "make",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "model",
+            "columnName": "model",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modelYear",
+            "columnName": "model_year",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displacementLiters",
+            "columnName": "displacement_liters",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ignitionType",
+            "columnName": "ignition_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unitAlias",
+            "columnName": "unit_alias",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updated_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_vehicles_tenant_id",
+            "unique": false,
+            "columnNames": [
+              "tenant_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_vehicles_tenant_id` ON `${TABLE_NAME}` (`tenant_id`)"
+          },
+          {
+            "name": "index_local_vehicles_tenant_id_vin",
+            "unique": true,
+            "columnNames": [
+              "tenant_id",
+              "vin"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_local_vehicles_tenant_id_vin` ON `${TABLE_NAME}` (`tenant_id`, `vin`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "local_scan_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `vehicle_id` TEXT NOT NULL, `operating_regime` TEXT NOT NULL, `mil_check_engine_on` INTEGER NOT NULL, `dtc_count_ecu_reported` INTEGER NOT NULL, `pid_31_km_since_clear` INTEGER, `pin16_battery_voltage` REAL, `ecu_module_voltage_pid42` REAL, `readiness_monitors_json` TEXT NOT NULL, `live_snapshot_json` TEXT NOT NULL, `derived_physics_json` TEXT NOT NULL, `raw_ecu_headers_csv` TEXT NOT NULL, `scanned_at_iso` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "operatingRegime",
+            "columnName": "operating_regime",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "milCheckEngineOn",
+            "columnName": "mil_check_engine_on",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dtcCountEcuReported",
+            "columnName": "dtc_count_ecu_reported",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pid31KmSinceClear",
+            "columnName": "pid_31_km_since_clear",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "pin16BatteryVoltage",
+            "columnName": "pin16_battery_voltage",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "ecuModuleVoltagePid42",
+            "columnName": "ecu_module_voltage_pid42",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "readinessMonitorsJson",
+            "columnName": "readiness_monitors_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liveSnapshotJson",
+            "columnName": "live_snapshot_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "derivedPhysicsJson",
+            "columnName": "derived_physics_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawEcuHeadersCsv",
+            "columnName": "raw_ecu_headers_csv",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scannedAtIso",
+            "columnName": "scanned_at_iso",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_scan_sessions_tenant_id",
+            "unique": false,
+            "columnNames": [
+              "tenant_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_scan_sessions_tenant_id` ON `${TABLE_NAME}` (`tenant_id`)"
+          },
+          {
+            "name": "index_local_scan_sessions_tenant_id_vehicle_id_scanned_at_iso",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "vehicle_id",
+              "scanned_at_iso"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_scan_sessions_tenant_id_vehicle_id_scanned_at_iso` ON `${TABLE_NAME}` (`tenant_id`, `vehicle_id`, `scanned_at_iso`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "local_detected_dtcs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `scan_session_id` TEXT NOT NULL, `vehicle_id` TEXT NOT NULL, `ecu_address` TEXT NOT NULL, `ecu_module_name` TEXT NOT NULL, `code` TEXT NOT NULL, `raw_hex` TEXT, `category` TEXT NOT NULL, `system_domain` TEXT NOT NULL, `urgency` TEXT NOT NULL, `mode_02_freeze_frame_json` TEXT NOT NULL, `mode_06_test_result_json` TEXT, `offline_spanish_title` TEXT NOT NULL, `offline_spanish_explanation` TEXT NOT NULL, `created_at_iso` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scanSessionId",
+            "columnName": "scan_session_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ecuAddress",
+            "columnName": "ecu_address",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ecuModuleName",
+            "columnName": "ecu_module_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rawHex",
+            "columnName": "raw_hex",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "systemDomain",
+            "columnName": "system_domain",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "urgency",
+            "columnName": "urgency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode02FreezeFrameJson",
+            "columnName": "mode_02_freeze_frame_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode06TestResultJson",
+            "columnName": "mode_06_test_result_json",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "offlineSpanishTitle",
+            "columnName": "offline_spanish_title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offlineSpanishExplanation",
+            "columnName": "offline_spanish_explanation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtIso",
+            "columnName": "created_at_iso",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_detected_dtcs_tenant_id_scan_session_id",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "scan_session_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_detected_dtcs_tenant_id_scan_session_id` ON `${TABLE_NAME}` (`tenant_id`, `scan_session_id`)"
+          },
+          {
+            "name": "index_local_detected_dtcs_tenant_id_vehicle_id_category",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "vehicle_id",
+              "category"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_detected_dtcs_tenant_id_vehicle_id_category` ON `${TABLE_NAME}` (`tenant_id`, `vehicle_id`, `category`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "local_dtc_clear_audits",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `vehicle_id` TEXT NOT NULL, `pre_clear_scan_session_id` TEXT, `post_clear_scan_session_id` TEXT, `authorized_by_user_id` TEXT NOT NULL, `clear_protocol_command` TEXT NOT NULL, `engine_rpm_at_clear` REAL NOT NULL, `ignition_koeo_verified` INTEGER NOT NULL, `user_acknowledged_readiness_reset` INTEGER NOT NULL, `pre_clear_snapshot_json` TEXT NOT NULL, `ecu_positive_response_raw` TEXT, `permanent_dtcs_remaining_json` TEXT NOT NULL, `relatched_dtcs_immediately_json` TEXT NOT NULL, `cleared_at_iso` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preClearScanSessionId",
+            "columnName": "pre_clear_scan_session_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "postClearScanSessionId",
+            "columnName": "post_clear_scan_session_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "authorizedByUserId",
+            "columnName": "authorized_by_user_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clearProtocolCommand",
+            "columnName": "clear_protocol_command",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "engineRpmAtClear",
+            "columnName": "engine_rpm_at_clear",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ignitionKoeoVerified",
+            "columnName": "ignition_koeo_verified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "userAcknowledgedReadinessReset",
+            "columnName": "user_acknowledged_readiness_reset",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preClearSnapshotJson",
+            "columnName": "pre_clear_snapshot_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ecuPositiveResponseRaw",
+            "columnName": "ecu_positive_response_raw",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "permanentDtcsRemainingJson",
+            "columnName": "permanent_dtcs_remaining_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relatchedDtcsImmediatelyJson",
+            "columnName": "relatched_dtcs_immediately_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clearedAtIso",
+            "columnName": "cleared_at_iso",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_dtc_clear_audits_tenant_id_vehicle_id_cleared_at_iso",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "vehicle_id",
+              "cleared_at_iso"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_dtc_clear_audits_tenant_id_vehicle_id_cleared_at_iso` ON `${TABLE_NAME}` (`tenant_id`, `vehicle_id`, `cleared_at_iso`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "local_trip_blackboxes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `vehicle_id` TEXT NOT NULL, `driver_id` TEXT, `started_at_iso` TEXT NOT NULL, `ended_at_iso` TEXT, `duration_seconds` INTEGER NOT NULL, `distance_km` REAL NOT NULL, `stats_summary_json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "driverId",
+            "columnName": "driver_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "startedAtIso",
+            "columnName": "started_at_iso",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtIso",
+            "columnName": "ended_at_iso",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "durationSeconds",
+            "columnName": "duration_seconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceKm",
+            "columnName": "distance_km",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "statsSummaryJson",
+            "columnName": "stats_summary_json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_trip_blackboxes_tenant_id_vehicle_id_started_at_iso",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "vehicle_id",
+              "started_at_iso"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_trip_blackboxes_tenant_id_vehicle_id_started_at_iso` ON `${TABLE_NAME}` (`tenant_id`, `vehicle_id`, `started_at_iso`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "offline_dtc_dictionary",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code` TEXT NOT NULL, `system_domain` TEXT NOT NULL, `default_urgency` TEXT NOT NULL, `title_es` TEXT NOT NULL, `plain_explanation_es` TEXT NOT NULL, `common_causes_es` TEXT NOT NULL, `can_drive_advice_es` TEXT NOT NULL, PRIMARY KEY(`code`))",
+        "fields": [
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "systemDomain",
+            "columnName": "system_domain",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultUrgency",
+            "columnName": "default_urgency",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleEs",
+            "columnName": "title_es",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "plainExplanationEs",
+            "columnName": "plain_explanation_es",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "commonCausesEs",
+            "columnName": "common_causes_es",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "canDriveAdviceEs",
+            "columnName": "can_drive_advice_es",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "code"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "sync_outbox",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`localSeq` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `idempotency_key` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `target_table` TEXT NOT NULL, `priority_order` INTEGER NOT NULL, `payload_json` TEXT NOT NULL, `status` TEXT NOT NULL, `attempt_count` INTEGER NOT NULL, `last_error` TEXT, `created_at_epoch_ms` INTEGER NOT NULL, `synced_at_epoch_ms` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "localSeq",
+            "columnName": "localSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idempotencyKey",
+            "columnName": "idempotency_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetTable",
+            "columnName": "target_table",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "priorityOrder",
+            "columnName": "priority_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payloadJson",
+            "columnName": "payload_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "attemptCount",
+            "columnName": "attempt_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "last_error",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "created_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncedAtEpochMs",
+            "columnName": "synced_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "localSeq"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_sync_outbox_idempotency_key",
+            "unique": true,
+            "columnNames": [
+              "idempotency_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_sync_outbox_idempotency_key` ON `${TABLE_NAME}` (`idempotency_key`)"
+          },
+          {
+            "name": "index_sync_outbox_tenant_id_status_priority_order_created_at_epoch_ms",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "status",
+              "priority_order",
+              "created_at_epoch_ms"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sync_outbox_tenant_id_status_priority_order_created_at_epoch_ms` ON `${TABLE_NAME}` (`tenant_id`, `status`, `priority_order`, `created_at_epoch_ms`)"
+          }
+        ],
+        "foreignKeys": []
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a95df4b3576d283787bdba5b484d0db0')"
+    ]
+  }
+}

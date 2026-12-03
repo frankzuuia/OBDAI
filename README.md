@@ -10,6 +10,15 @@ Plataforma Multi-Tenant de diagnóstico automotriz asistido por IA (Talleres Mec
 - `android/`: Aplicación nativa Android (`Kotlin + Jetpack Compose` + `ForegroundService` de cabina con pantalla bloqueada).
 - `qa/`: Escenarios Gherkin, pruebas de integración/seguridad `RLS` reales contra Supabase, mutation testing y reportes de calidad.
 
+## Identidad de Aplicación y Candados Sagrados de Aislamiento en Producción
+
+- **Android `applicationId` / `namespace`:** `com.frkqr.obdai`
+- **Dominio Oficial del Proyecto:** `https://obdai.frkqr.com` (Cloudflare)
+- **Backend Oficial:** Supabase Project `tdshpcooogbflmsrpojr` (`https://tdshpcooogbflmsrpojr.supabase.co`)
+- **Candados Estrictos de Infraestructura Compartida (PROHIBIDO TOCAR):**
+  1. **Firebase:** Los proyectos productivos existentes `Rutas Five Produccion` (`rutas-five-prod-2026`) y `Ana Rutas Develop` (`ana-rutas-five-dev-2026`) son **100% INTOCABLES** (prohibido leer, modificar o eliminar cualquier recurso en ellos). `obdAI` únicamente utilizará un proyecto Firebase **nuevo y 100% aislado**.
+  2. **Cloudflare (`frkqr.com`):** **Prohibido modificar, editar o eliminar** cualquier registro DNS, Worker, Page o subdominio existente en `frkqr.com`. Únicamente está permitido crear de forma aditiva y aislada el subdominio `obdai.frkqr.com`.
+
 ## Flujo de Ramas Git
 
 - `main`: Producción protegida.
