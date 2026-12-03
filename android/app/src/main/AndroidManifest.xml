@@ -25,15 +25,16 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
-    <!-- Screen-Locked Cabin Voice Copilot + OBD ForegroundService (Android 12..15 compliant) -->
+    <!-- Screen-Locked Cabin Voice Copilot + OBD ForegroundService + Multimodal Engine Bay Camera -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
-    <!-- Optional hardware features so app installs on tablets/phones with or without OTG/BLE/mic -->
+    <!-- Optional hardware features so app installs on tablets/phones with or without OTG/BLE/mic/camera -->
     <uses-feature
         android:name="android.hardware.bluetooth"
         android:required="false" />
@@ -46,12 +47,39 @@
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
 
     <application
         android:allowBackup="false"
         android:label="obdAI"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="@string/obdai_canonical_host"
+                    android:pathPrefix="/auth" />
+                <data
+                    android:scheme="https"
+                    android:host="@string/obdai_canonical_host"
+                    android:pathPrefix="/invite" />
+            </intent-filter>
+        </activity>
 
         <service
             android:name=".service.CopilotCabinForegroundService"
