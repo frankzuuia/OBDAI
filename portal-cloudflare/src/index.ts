@@ -189,6 +189,109 @@ function renderDarkOledPortalHtml(manifest: Record<string, unknown>): string {
 </html>`;
 }
 
+function renderAuthConfirmedHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cuenta verificada — obdAI</title>
+  <style>
+    :root {
+      --bg: #040812;
+      --card: rgba(14, 25, 43, 0.82);
+      --border: rgba(0, 229, 255, 0.35);
+      --cyan: #00E5FF;
+      --emerald: #00E676;
+      --text: #F5F8FF;
+      --muted: #98A9C4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(0, 229, 255, 0.16), transparent 48%),
+        radial-gradient(circle at 82% 85%, rgba(0, 230, 118, 0.14), transparent 50%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .glass {
+      max-width: 480px;
+      width: 100%;
+      background: var(--card);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 34px 28px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+    }
+    .check {
+      width: 64px;
+      height: 64px;
+      margin: 0 auto 18px;
+      border-radius: 999px;
+      background: rgba(0, 230, 118, 0.16);
+      border: 1px solid rgba(0, 230, 118, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--emerald);
+      font-size: 30px;
+      font-weight: 800;
+    }
+    h1 { font-size: 24px; margin-bottom: 10px; letter-spacing: -0.3px; }
+    p { color: var(--muted); font-size: 15px; line-height: 1.55; margin-bottom: 24px; }
+    .btn {
+      display: inline-block;
+      width: 100%;
+      padding: 15px 22px;
+      border-radius: 16px;
+      background: linear-gradient(90deg, var(--emerald), var(--cyan));
+      color: #001B22;
+      font-weight: 800;
+      font-size: 16px;
+      text-decoration: none;
+    }
+    .sub {
+      margin-top: 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="glass">
+    <div class="check">✓</div>
+    <h1>¡Cuenta verificada en obdAI!</h1>
+    <p id="status-desc">Tu correo quedó confirmado y tu espacio está listo. Puedes abrir la app obdAI en tu teléfono para entrar.</p>
+    <a id="btn-open-app" class="btn" href="com.frkqr.obdai://auth-callback">Abrir obdAI</a>
+    <div class="sub" id="desktop-hint">Si abriste este correo en tu computadora, simplemente inicia sesión en tu celular con tu correo y contraseña.</div>
+  </main>
+  <script>
+    (function () {
+      var appDeepLink = 'com.frkqr.obdai://auth-callback' + window.location.search + window.location.hash;
+      var btn = document.getElementById('btn-open-app');
+      if (btn) btn.setAttribute('href', appDeepLink);
+      var hasTokens = window.location.hash.indexOf('access_token=') !== -1 || window.location.search.indexOf('code=') !== -1;
+      var isAndroid = /Android/i.test(navigator.userAgent || '');
+      if (isAndroid && hasTokens) {
+        setTimeout(function () {
+          window.location.href = appDeepLink;
+        }, 600);
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 export default {
   async fetch(request: Request, env: ObdAiPortalEnv): Promise<Response> {
     const url = new URL(request.url);
@@ -201,6 +304,17 @@ export default {
         path
       })
     );
+
+    if (path === '/auth/confirmed' || path === '/auth/callback' || path.startsWith('/auth/')) {
+      return new Response(renderAuthConfirmedHtml(), {
+        status: 200,
+        headers: {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store'
+        }
+      });
+    }
 
     if (path === '/.well-known/assetlinks.json') {
       return new Response(buildDigitalAssetLinksJson(), {

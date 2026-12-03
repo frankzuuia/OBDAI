@@ -86,6 +86,12 @@ class SupabaseMultiTenantPortalClient(
 
     companion object {
         const val NATIVE_OAUTH_REDIRECT_URI = "com.frkqr.obdai://auth-callback"
+        const val EMAIL_CONFIRM_REDIRECT_URL = "https://obdai.frkqr.com/auth/confirmed"
+
+        fun buildSignUpPath(redirectUrl: String = EMAIL_CONFIRM_REDIRECT_URL): String {
+            val encoded = URLEncoder.encode(redirectUrl, StandardCharsets.UTF_8.name())
+            return "/auth/v1/signup?redirect_to=$encoded"
+        }
 
         fun generatePkceCodeVerifier(): String {
             val bytes = ByteArray(32)
@@ -256,7 +262,7 @@ class SupabaseMultiTenantPortalClient(
 
         val resp = executeJsonRequest(
             method = "POST",
-            path = "/auth/v1/signup",
+            path = buildSignUpPath(),
             bearerToken = null,
             bodyJson = payload
         )

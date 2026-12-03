@@ -82,4 +82,12 @@ class AutoScannerDiscoveryAndAuthTest {
         assertTrue(authed is SignUpOutcome.Authenticated)
         assertEquals("tok_1", (authed as SignUpOutcome.Authenticated).session.accessToken)
     }
+
+    @Test
+    fun `signUp path points redirect_to to obdai_frkqr_com confirmed page and never localhost`() {
+        val path = SupabaseMultiTenantPortalClient.buildSignUpPath()
+        assertTrue(path.startsWith("/auth/v1/signup?redirect_to="))
+        assertTrue(path.contains("obdai.frkqr.com"))
+        assertFalse(path.contains("localhost"))
+    }
 }

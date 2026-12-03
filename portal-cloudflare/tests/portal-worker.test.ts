@@ -47,4 +47,16 @@ describe('obdai.frkqr.com Isolated Cloudflare Portal Worker', () => {
     expect(html).toContain('obdAI — Copiloto Mecánico Cuántico');
     expect(html).toContain('deadbeef999');
   });
+
+  it('serves /auth/confirmed Glassmorphism confirmation page redirecting to com.frkqr.obdai://auth-callback', async () => {
+    const res = await worker.fetch(
+      new Request('https://obdai.frkqr.com/auth/confirmed'),
+      {}
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('text/html');
+    const html = await res.text();
+    expect(html).toContain('¡Cuenta verificada en obdAI!');
+    expect(html).toContain('com.frkqr.obdai://auth-callback');
+  });
 });
