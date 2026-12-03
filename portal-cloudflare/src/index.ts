@@ -9,10 +9,10 @@ export const OFFICIAL_CERT_SHA256_FINGERPRINT =
   '32:2B:98:28:9A:D4:2E:48:2E:29:DD:B7:BD:56:59:67:A2:90:57:CA:10:F4:E6:DC:0A:A7:FE:81:DB:FE:C8:D0';
 
 export const DEFAULT_GITHUB_RELEASE_APK_URL =
-  'https://github.com/frankzuuia/OBDAI/releases/download/v1.0.0/obdAI-v1.0.0-release.apk';
+  'https://github.com/frankzuuia/OBDAI/releases/download/v1.1.0/obdAI-v1.1.0-release.apk';
 
 export const DEFAULT_APK_SHA256_HEX =
-  '067bea7efdc9cdb256ee4df5a22611bd37f3f330ef5b6bc3fc49338b15afc3e0';
+  '01fdbb6d5f353a650cec0b0ec2d041bf99833b9277fc9c2ffaf9ea564a0cb8b7';
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
@@ -39,21 +39,21 @@ export function buildDigitalAssetLinksJson(): string {
 }
 
 export function buildOtaVersionManifest(env: ObdAiPortalEnv): Record<string, unknown> {
-  const versionCode = Number.parseInt(env.APK_VERSION_CODE ?? '100', 10) || 100;
-  const versionName = env.APK_VERSION_NAME ?? '1.0.0';
+  const versionCode = Number.parseInt(env.APK_VERSION_CODE ?? '110', 10) || 110;
+  const versionName = env.APK_VERSION_NAME ?? '1.1.0';
   const sha256Hex = env.APK_SHA256_HEX ?? DEFAULT_APK_SHA256_HEX;
 
   return {
     appId: 'com.frkqr.obdai',
     versionCode,
     versionName,
-    apkDownloadUrl: 'https://obdai.frkqr.com/download/obdAI-v1.0.0-release.apk',
+    apkDownloadUrl: 'https://obdai.frkqr.com/download/obdAI-v1.1.0-release.apk',
     directOriginUrl: env.APK_RELEASE_URL ?? DEFAULT_GITHUB_RELEASE_APK_URL,
     sha256Hex,
     certSha256Fingerprint: OFFICIAL_CERT_SHA256_FINGERPRINT,
-    publishedAtIso: '2026-12-02T22:00:00Z',
+    publishedAtIso: '2026-12-03T21:35:00Z',
     releaseNotesEs:
-      'Versión 1.0.0 Producción: Escáner Universal OBD-II/UDS (SPP/BLE/Wi-Fi/USB-OTG), Códigos Divididos + Modal IA + Wizard 2 Fases (Táctil y Voz), Borrado Seguro Modo 04 KOEO y Copiloto con Pantalla Bloqueada.'
+      'Versión 1.1.0 Obsidian Glassmorphism: Pantalla de Acceso y Registro Estilo Google + PKCE, Logos Reales e Ícono Adaptativo, Auto-Descubrimiento Plug-and-Play (BLE/BT/USB-OTG/Wi-Fi) y Medidores Neón en L.'
   };
 }
 
@@ -170,7 +170,7 @@ function renderDarkOledPortalHtml(manifest: Record<string, unknown>): string {
         <div style="font-weight:700;font-size:18px;margin-bottom:6px;">Instalación Directa Android (8.0 a 15)</div>
         <div style="color:var(--muted);font-size:14px;">Firmada criptográficamente (RSA-4096 V2/V3) • Sin bloqueos de tienda</div>
       </div>
-      <a class="btn-download" href="/download/obdAI-v1.0.0-release.apk">Descargar obdAI v${versionName} (.APK)</a>
+      <a class="btn-download" href="/download/obdAI-v1.1.0-release.apk">Descargar obdAI v${versionName} (.APK)</a>
     </section>
 
     <div class="features">

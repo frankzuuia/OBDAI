@@ -5,18 +5,37 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 @Serializable
 data class AuthenticatedSupabaseUser(
-    val id: String,
-    val email: String = ""
-)
+    val id: String = "",
+    val email: String = "",
+    @SerialName("user_metadata")
+    val userMetadata: JsonObject? = null
+) {
+    fun resolveDisplayName(): String {
+        val rawName = userMetadata?.get("full_name")?.jsonPrimitive?.contentOrNull?.trim()
+            ?: userMetadata?.get("name")?.jsonPrimitive?.contentOrNull?.trim()
+        if (!rawName.isNullOrBlank()) return rawName
+        return email.substringBefore('@').ifBlank { "Conductor obdAI" }
+    }
+}
 
 @Serializable
 data class SupabaseAuthSession(
@@ -24,7 +43,19 @@ data class SupabaseAuthSession(
     val accessToken: String,
     @SerialName("refresh_token")
     val refreshToken: String = "",
-    val user: AuthenticatedSupabaseUser
+    val user: AuthenticatedSupabaseUser = AuthenticatedSupabaseUser()
+)
+
+sealed interface SignUpOutcome {
+    data class Authenticated(val session: SupabaseAuthSession) : SignUpOutcome
+    data class PendingEmailConfirmation(val email: String, val userId: String) : SignUpOutcome
+}
+
+data class OAuthCallbackPayload(
+    val authCode: String? = null,
+    val accessToken: String? = null,
+    val refreshToken: String? = null,
+    val errorDescription: String? = null
 )
 
 @Serializable
@@ -53,6 +84,96 @@ class SupabaseMultiTenantPortalClient(
 ) {
     private val baseUrl = supabaseBaseUrl.trimEnd('/')
 
+    companion object {
+        const val NATIVE_OAUTH_REDIRECT_URI = "com.frkqr.obdai://auth-callback"
+
+        fun generatePkceCodeVerifier(): String {
+            val bytes = ByteArray(32)
+            SecureRandom().nextBytes(bytes)
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        }
+
+        fun computePkceS256Challenge(codeVerifier: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(codeVerifier.toByteArray(StandardCharsets.US_ASCII))
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
+        }
+
+        fun parseSignUpResponse(rawJson: String, fallbackEmail: String, parser: Json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            explicitNulls = false
+        }): SignUpOutcome {
+            val root = parser.parseToJsonElement(rawJson).jsonObject
+            val accessToken = root["access_token"]?.jsonPrimitive?.contentOrNull
+            if (!accessToken.isNullOrBlank()) {
+                return SignUpOutcome.Authenticated(parser.decodeFromString<SupabaseAuthSession>(rawJson))
+            }
+            val userObj = root["user"]?.jsonObject ?: root
+            val userId = userObj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val email = userObj["email"]?.jsonPrimitive?.contentOrNull ?: fallbackEmail.trim()
+            return SignUpOutcome.PendingEmailConfirmation(email = email, userId = userId)
+        }
+
+        fun parseOAuthCallbackUri(rawUri: String): OAuthCallbackPayload {
+            val uri = URI.create(rawUri)
+            val queryParams = decodeParams(uri.rawQuery)
+            val fragmentParams = decodeParams(uri.rawFragment)
+
+            val err = fragmentParams["error_description"]
+                ?: queryParams["error_description"]
+                ?: fragmentParams["error"]
+                ?: queryParams["error"]
+
+            return OAuthCallbackPayload(
+                authCode = queryParams["code"] ?: fragmentParams["code"],
+                accessToken = fragmentParams["access_token"] ?: queryParams["access_token"],
+                refreshToken = fragmentParams["refresh_token"] ?: queryParams["refresh_token"],
+                errorDescription = err
+            )
+        }
+
+        private fun decodeParams(raw: String?): Map<String, String> {
+            if (raw.isNullOrBlank()) return emptyMap()
+            return raw.split('&').mapNotNull { pair ->
+                if (pair.isBlank()) return@mapNotNull null
+                val eq = pair.indexOf('=')
+                if (eq < 0) {
+                    URLDecoder.decode(pair, StandardCharsets.UTF_8.name()) to ""
+                } else {
+                    val k = URLDecoder.decode(pair.substring(0, eq), StandardCharsets.UTF_8.name())
+                    val v = URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8.name())
+                    k to v
+                }
+            }.toMap()
+        }
+    }
+
+    fun buildGoogleOAuthAuthorizeUrl(
+        codeChallenge: String,
+        redirectUri: String = NATIVE_OAUTH_REDIRECT_URI
+    ): String {
+        val encodedRedirect = URLEncoder.encode(redirectUri, StandardCharsets.UTF_8.name())
+        return "$baseUrl/auth/v1/authorize" +
+            "?provider=google" +
+            "&redirect_to=$encodedRedirect" +
+            "&code_challenge=$codeChallenge" +
+            "&code_challenge_method=s256"
+    }
+
+    suspend fun isGoogleOAuthEnabled(): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val resp = executeJsonRequest(
+                method = "GET",
+                path = "/auth/v1/settings",
+                bearerToken = null,
+                bodyJson = null
+            )
+            val root = json.parseToJsonElement(resp).jsonObject
+            root["external"]?.jsonObject?.get("google")?.jsonPrimitive?.booleanOrNull == true
+        }.getOrDefault(false)
+    }
+
     suspend fun signInWithEmailPassword(email: String, password: String): SupabaseAuthSession =
         withContext(Dispatchers.IO) {
             val payload = buildJsonObject {
@@ -69,13 +190,55 @@ class SupabaseMultiTenantPortalClient(
             json.decodeFromString<SupabaseAuthSession>(resp)
         }
 
+    suspend fun refreshSession(refreshToken: String): SupabaseAuthSession =
+        withContext(Dispatchers.IO) {
+            val payload = buildJsonObject {
+                put("refresh_token", JsonPrimitive(refreshToken.trim()))
+            }.toString()
+
+            val resp = executeJsonRequest(
+                method = "POST",
+                path = "/auth/v1/token?grant_type=refresh_token",
+                bearerToken = null,
+                bodyJson = payload
+            )
+            json.decodeFromString<SupabaseAuthSession>(resp)
+        }
+
+    suspend fun exchangePkceAuthCode(authCode: String, codeVerifier: String): SupabaseAuthSession =
+        withContext(Dispatchers.IO) {
+            val payload = buildJsonObject {
+                put("auth_code", JsonPrimitive(authCode.trim()))
+                put("code_verifier", JsonPrimitive(codeVerifier.trim()))
+            }.toString()
+
+            val resp = executeJsonRequest(
+                method = "POST",
+                path = "/auth/v1/token?grant_type=pkce",
+                bearerToken = null,
+                bodyJson = payload
+            )
+            json.decodeFromString<SupabaseAuthSession>(resp)
+        }
+
+    suspend fun fetchCurrentUser(bearerToken: String): AuthenticatedSupabaseUser =
+        withContext(Dispatchers.IO) {
+            val resp = executeJsonRequest(
+                method = "GET",
+                path = "/auth/v1/user",
+                bearerToken = bearerToken,
+                bodyJson = null
+            )
+            json.decodeFromString<AuthenticatedSupabaseUser>(resp)
+        }
+
     suspend fun signUpAutoProvisionTenant(
         email: String,
         password: String,
         fullName: String,
         tenantType: String = "personal",
         tenantName: String = ""
-    ): SupabaseAuthSession = withContext(Dispatchers.IO) {
+    ): SignUpOutcome = withContext(Dispatchers.IO) {
         val payload = buildJsonObject {
             put("email", JsonPrimitive(email.trim()))
             put("password", JsonPrimitive(password))
@@ -97,7 +260,7 @@ class SupabaseMultiTenantPortalClient(
             bearerToken = null,
             bodyJson = payload
         )
-        json.decodeFromString<SupabaseAuthSession>(resp)
+        parseSignUpResponse(rawJson = resp, fallbackEmail = email, parser = json)
     }
 
     suspend fun listActiveTenants(bearerToken: String): List<Pair<TenantSummaryDto, String>> =

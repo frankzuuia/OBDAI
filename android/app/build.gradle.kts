@@ -24,8 +24,8 @@ android {
         applicationId = "com.frkqr.obdai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 100
-        versionName = "1.0.0"
+        versionCode = 110
+        versionName = "1.1.0"
         resValue("string", "obdai_canonical_host", "obdai.frkqr.com")
         buildConfigField("String", "SUPABASE_URL", "\"https://tdshpcooogbflmsrpojr.supabase.co\"")
         buildConfigField(

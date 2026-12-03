@@ -59,10 +59,10 @@ class CockpitComposeUiVerificationTest {
             liveSnapshot = LiveTelemetrySnapshot(
                 engineRpm = rpm,
                 vehicleSpeedKmh = 0.0,
-                coolantTempC = 89.0,
+                coolantTempC = 91.0,
                 stftBank1Pct = 14.2,
-                ltftBank1Pct = 11.8,
-                pin16BatteryVoltage = 12.6,
+                ltftBank1Pct = 21.0,
+                pin16BatteryVoltage = 14.1,
                 pid31KmSinceClear = 12
             ),
             freezeFrame = null,
@@ -111,17 +111,57 @@ class CockpitComposeUiVerificationTest {
         )
 
     @Test
+    fun `UX-V2 renders Google-style Auth screen, Google registration modal, and auto scanner discovery without raw IP input`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val keystore = AndroidKeystoreSecretStore(context, "test_vault_ui_auth")
+        keystore.clearAllSecrets()
+
+        val controller = ObdAiCockpitController(keystoreStore = keystore)
+        composeTestRule.setContent {
+            ObdAiRootApp(controller = controller)
+        }
+
+        // 1. Starts cleanly on modern Auth screen with Google button & Crear cuenta
+        composeTestRule.onNodeWithTag("btn_continue_with_google").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_open_register_modal").performScrollTo().performClick()
+
+        // 2. Google-style registration modal renders cleanly
+        composeTestRule.onNodeWithTag("modal_google_registration").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("input_reg_name").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("input_reg_email").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("input_reg_password").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("chip_reg_type_workshop").assertIsDisplayed()
+
+        controller.closeRegistrationModal()
+        composeTestRule.waitForIdle()
+
+        // 3. Enter cockpit in local mode -> no raw 192.168.0.10:35000 field on Cockpit; auto-discovery sheet opens on tap
+        composeTestRule.onNodeWithTag("btn_enter_local_mode").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("192.168.0.10:35000").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("btn_connect_and_full_scan").performClick()
+        composeTestRule.onNodeWithTag("modal_scanner_discovery").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_toggle_manual_scanner").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `BG5-01 BG5-02 BG5-03 renders divided DTCs, opens Ver natural-language Modal, and drives 2-Phase Wizard Comenzar to Siguiente`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val keystore = AndroidKeystoreSecretStore(context, "test_vault_ui_1")
         keystore.clearAllSecrets()
 
         val controller = ObdAiCockpitController(keystoreStore = keystore)
-        controller.injectScanReportAndLiveState(buildSampleScanReport(rpm = 780.0))
+        controller.enterLocalOfflineMode()
+        controller.injectScanReportAndLiveState(buildSampleScanReport(rpm = 2450.0))
 
         composeTestRule.setContent {
             ObdAiRootApp(controller = controller)
         }
+
+        // Verify signature neon gauge metrics render in Cabina
+        composeTestRule.onNodeWithText("2,450").assertIsDisplayed()
+        composeTestRule.onNodeWithText("91°C").assertIsDisplayed()
+        composeTestRule.onNodeWithText("+21%").assertIsDisplayed()
+        composeTestRule.onNodeWithText("14.1").assertIsDisplayed()
 
         // Switch from Cabina to Divided DTCs tab
         composeTestRule.onNodeWithTag("nav_tab_dtcs").performClick()
@@ -164,7 +204,7 @@ class CockpitComposeUiVerificationTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Paso 1 de 2: Lectura de Fuel Trims en ralentí vs 2,500 RPM").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("btn_wizard_siguiente").performClick()
+        composeTestRule.onNodeWithTag("btn_wizard_siguiente").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Paso 2 de 2: Inspección de manguera PCV y ducto MAF").assertIsDisplayed()
     }
@@ -186,6 +226,7 @@ class CockpitComposeUiVerificationTest {
         assertNull(keystore.getSecret("byok_gemini"))
 
         val controller = ObdAiCockpitController(keystoreStore = keystore)
+        controller.enterLocalOfflineMode()
         controller.injectScanReportAndLiveState(buildSampleScanReport(rpm = 840.0))
 
         composeTestRule.setContent {

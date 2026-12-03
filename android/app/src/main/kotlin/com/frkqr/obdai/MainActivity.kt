@@ -1,15 +1,21 @@
 package com.frkqr.obdai
 
 import android.Manifest
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import com.frkqr.obdai.data.local.ObdAiOfflineDatabase
+import com.frkqr.obdai.hardware.AutoScannerDiscoveryEngine
 import com.frkqr.obdai.hardware.UniversalScannerConnectionManager
 import com.frkqr.obdai.security.AndroidKeystoreSecretStore
 import com.frkqr.obdai.sync.OfflineFirstDiagnosticRepository
@@ -24,17 +30,25 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
 
         offlineDatabase = ObdAiOfflineDatabase.buildPersistent(applicationContext)
         val repository = OfflineFirstDiagnosticRepository(offlineDatabase)
         val scannerManager = UniversalScannerConnectionManager(applicationContext)
+        val discoveryEngine = AutoScannerDiscoveryEngine(applicationContext)
         val keystoreStore = AndroidKeystoreSecretStore(applicationContext)
 
         cockpitController = ObdAiCockpitController(
             scannerManager = scannerManager,
+            discoveryEngine = discoveryEngine,
             offlineRepository = repository,
             keystoreStore = keystoreStore
         )
+        cockpitController.restorePersistedSession()
+        handleDeepLinkIntent(intent)
 
         setContent {
             val permissionsLauncher = rememberLauncherForActivityResult(
@@ -85,8 +99,26 @@ class MainActivity : ComponentActivity() {
             ObdAiRootApp(
                 controller = cockpitController,
                 onRequestEngineBayCamera = { cameraLauncher.launch(null) },
-                onPickManualPdf = { pdfPickerLauncher.launch("application/pdf") }
+                onPickManualPdf = { pdfPickerLauncher.launch("application/pdf") },
+                onLaunchExternalUrl = { url ->
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    }
+                }
             )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "com.frkqr.obdai" || data.path?.startsWith("/auth") == true) {
+            cockpitController.handleOAuthCallbackUri(data.toString())
         }
     }
 
