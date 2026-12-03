@@ -5,12 +5,14 @@ import com.frkqr.obdai.data.local.LocalDtcClearAuditEntity
 import com.frkqr.obdai.data.local.LocalScanSessionEntity
 import com.frkqr.obdai.data.local.LocalTripBlackboxEntity
 import com.frkqr.obdai.data.local.LocalVehicleEntity
+import com.frkqr.obdai.data.local.LocalWizardSessionEntity
 import com.frkqr.obdai.data.local.ObdAiOfflineDatabase
 import com.frkqr.obdai.data.local.SpanishOfflineDtcCatalog
 import com.frkqr.obdai.data.local.SyncOutboxEntity
 import com.frkqr.obdai.engine.blackbox.TripBlackboxDigest
 import com.frkqr.obdai.engine.clear.DtcClearExecutionResult
 import com.frkqr.obdai.engine.model.FullVehicleScanReport
+import com.frkqr.obdai.engine.model.WizardStateSnapshotPayload
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -463,6 +465,29 @@ class OfflineFirstDiagnosticRepository(
                 )
             )
         }
+        return entity
+    }
+
+    suspend fun persistWizardSnapshotLocal(
+        tenantId: String,
+        vehicleId: String?,
+        wizard: WizardStateSnapshotPayload
+    ): LocalWizardSessionEntity {
+        require(tenantId.isNotBlank()) { "tenantId is mandatory." }
+        val entity = LocalWizardSessionEntity(
+            id = wizard.wizardId,
+            tenantId = tenantId,
+            vehicleId = vehicleId,
+            dtcCode = wizard.dtcCode,
+            currentPhase = wizard.currentPhase,
+            currentStepOrder = wizard.currentStepOrder,
+            confirmedRootCause = wizard.confirmedRootCause,
+            safetyPrecautionsJson = json.encodeToString(wizard.safetyPrecautions),
+            requiredToolsJson = json.encodeToString(wizard.requiredTools),
+            stepsJson = json.encodeToString(wizard.steps),
+            updatedAtEpochMs = clockEpochMs()
+        )
+        db.wizardSessionDao().upsertWizardSession(entity)
         return entity
     }
 

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "a95df4b3576d283787bdba5b484d0db0",
+    "identityHash": "119283fda982443201caac2550c5fa4a",
     "entities": [
       {
         "tableName": "local_vehicles",
@@ -546,6 +546,107 @@
         "foreignKeys": []
       },
       {
+        "tableName": "local_wizard_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `tenant_id` TEXT NOT NULL, `vehicle_id` TEXT, `dtc_code` TEXT NOT NULL, `current_phase` TEXT NOT NULL, `current_step_order` INTEGER NOT NULL, `confirmed_root_cause` TEXT, `safety_precautions_json` TEXT NOT NULL, `required_tools_json` TEXT NOT NULL, `steps_json` TEXT NOT NULL, `updated_at_epoch_ms` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tenantId",
+            "columnName": "tenant_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vehicleId",
+            "columnName": "vehicle_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "dtcCode",
+            "columnName": "dtc_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentPhase",
+            "columnName": "current_phase",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currentStepOrder",
+            "columnName": "current_step_order",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmedRootCause",
+            "columnName": "confirmed_root_cause",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "safetyPrecautionsJson",
+            "columnName": "safety_precautions_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "requiredToolsJson",
+            "columnName": "required_tools_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stepsJson",
+            "columnName": "steps_json",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updated_at_epoch_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_local_wizard_sessions_tenant_id_vehicle_id",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "vehicle_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_wizard_sessions_tenant_id_vehicle_id` ON `${TABLE_NAME}` (`tenant_id`, `vehicle_id`)"
+          },
+          {
+            "name": "index_local_wizard_sessions_tenant_id_dtc_code",
+            "unique": false,
+            "columnNames": [
+              "tenant_id",
+              "dtc_code"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_wizard_sessions_tenant_id_dtc_code` ON `${TABLE_NAME}` (`tenant_id`, `dtc_code`)"
+          }
+        ],
+        "foreignKeys": []
+      },
+      {
         "tableName": "offline_dtc_dictionary",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`code` TEXT NOT NULL, `system_domain` TEXT NOT NULL, `default_urgency` TEXT NOT NULL, `title_es` TEXT NOT NULL, `plain_explanation_es` TEXT NOT NULL, `common_causes_es` TEXT NOT NULL, `can_drive_advice_es` TEXT NOT NULL, PRIMARY KEY(`code`))",
         "fields": [
@@ -707,7 +808,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a95df4b3576d283787bdba5b484d0db0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '119283fda982443201caac2550c5fa4a')"
     ]
   }
 }

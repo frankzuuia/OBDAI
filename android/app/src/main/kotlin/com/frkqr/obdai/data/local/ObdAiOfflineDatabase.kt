@@ -13,6 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LocalDetectedDtcEntity::class,
         LocalDtcClearAuditEntity::class,
         LocalTripBlackboxEntity::class,
+        LocalWizardSessionEntity::class,
         OfflineDtcDictionaryEntity::class,
         SyncOutboxEntity::class
     ],
@@ -25,6 +26,7 @@ abstract class ObdAiOfflineDatabase : RoomDatabase() {
     abstract fun detectedDtcDao(): LocalDetectedDtcDao
     abstract fun dtcClearAuditDao(): LocalDtcClearAuditDao
     abstract fun tripBlackboxDao(): LocalTripBlackboxDao
+    abstract fun wizardSessionDao(): LocalWizardSessionDao
     abstract fun offlineDictionaryDao(): OfflineDtcDictionaryDao
     abstract fun syncOutboxDao(): SyncOutboxDao
 

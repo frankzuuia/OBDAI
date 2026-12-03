@@ -58,7 +58,8 @@ pitest {
             "com.frkqr.obdai.engine.scanner.*",
             "com.frkqr.obdai.engine.clear.*",
             "com.frkqr.obdai.engine.blackbox.*",
-            "com.frkqr.obdai.engine.transport.*"
+            "com.frkqr.obdai.engine.transport.*",
+            "com.frkqr.obdai.engine.voice.*"
         )
     )
     excludedClasses.set(

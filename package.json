@@ -1,6 +1,6 @@
 {
   "name": "obdai-monorepo",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "obdAI Enterprise Multi-Tenant Automotive Diagnostic Platform",
@@ -16,7 +16,8 @@
     "test:gherkin": "node --experimental-strip-types qa/scripts/verify-gherkin-matrix.ts",
     "qa:block1": "npm run typecheck && npm run test:coverage && npm run test:mutation && npm run test:gherkin && npm run test:integration",
     "qa:block2": "npm run sync:edge && npm run typecheck && npm run test:coverage && npm run test:mutation && npm run test:gherkin && npm run test:integration",
-    "qa:block3": "npm run ensure:android-sdk && npm run test:gherkin && npm run test:android"
+    "qa:block3": "npm run ensure:android-sdk && npm run test:gherkin && npm run test:android",
+    "qa:block4": "npm run ensure:android-sdk && npm run test:gherkin && npm run test:android"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.95.0"
