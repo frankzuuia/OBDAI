@@ -1,0 +1,21 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "obdai-frkqr-portal",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-02-14",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "obdai.frkqr.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}

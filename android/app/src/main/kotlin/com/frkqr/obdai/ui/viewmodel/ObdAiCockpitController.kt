@@ -27,6 +27,8 @@ import com.frkqr.obdai.hardware.UniversalScannerConnectionManager
 import com.frkqr.obdai.hardware.WifiObdEndpoint
 import com.frkqr.obdai.network.SupabaseMultiTenantPortalClient
 import com.frkqr.obdai.network.TenantSummaryDto
+import com.frkqr.obdai.ota.DirectApkOtaUpdater
+import com.frkqr.obdai.ota.DirectApkReleaseManifest
 import com.frkqr.obdai.security.AndroidKeystoreSecretStore
 import com.frkqr.obdai.service.CopilotCabinForegroundService
 import com.frkqr.obdai.sync.OfflineFirstDiagnosticRepository
@@ -90,9 +92,10 @@ data class CockpitMasterUiState(
     val userAcknowledgedReadinessReset: Boolean = false,
     val latestClearResult: DtcClearExecutionResult? = null,
 
-    // BYOK & VIN
+    // BYOK, OTA & VIN
     val selectedProvider: CopilotProviderId = CopilotProviderId.GEMINI,
     val selectedModelInput: String = "",
+    val availableOtaUpdate: DirectApkReleaseManifest? = null,
     val statusBannerMessage: String? = null,
     val errorBannerMessage: String? = null
 ) {
@@ -119,6 +122,7 @@ class ObdAiCockpitController(
     private val scannerManager: UniversalScannerConnectionManager? = null,
     private val offlineRepository: OfflineFirstDiagnosticRepository? = null,
     private val keystoreStore: AndroidKeystoreSecretStore? = null,
+    private val otaUpdater: DirectApkOtaUpdater = DirectApkOtaUpdater(BuildConfig.OTA_MANIFEST_URL),
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
@@ -721,6 +725,29 @@ class ObdAiCockpitController(
                 }
             }.onFailure { err ->
                 _state.update { it.copy(errorBannerMessage = err.message) }
+            }
+        }
+    }
+
+    fun checkDirectOtaUpdate() {
+        scope.launch {
+            runCatching {
+                val res = otaUpdater.checkForDirectUpdate(BuildConfig.VERSION_CODE)
+                _state.update {
+                    if (res.updateAvailable) {
+                        it.copy(
+                            availableOtaUpdate = res.latestManifest,
+                            statusBannerMessage = "Nueva versión directa disponible: v${res.latestManifest.versionName}"
+                        )
+                    } else {
+                        it.copy(
+                            availableOtaUpdate = null,
+                            statusBannerMessage = "Ya tienes instalada la última versión (v${BuildConfig.VERSION_NAME})."
+                        )
+                    }
+                }
+            }.onFailure { err ->
+                _state.update { it.copy(errorBannerMessage = err.message ?: "No se pudo consultar obdai.frkqr.com") }
             }
         }
     }

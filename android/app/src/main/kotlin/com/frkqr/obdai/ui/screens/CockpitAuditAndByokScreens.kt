@@ -42,6 +42,9 @@ import com.frkqr.obdai.engine.model.ScannerTransportKind
 import com.frkqr.obdai.network.TenantSummaryDto
 import com.frkqr.obdai.ui.theme.CockpitPalette
 import com.frkqr.obdai.ui.viewmodel.CockpitMasterUiState
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -340,8 +343,10 @@ fun ByokVaultAndVinScreen(
     uiState: CockpitMasterUiState,
     onSelectProvider: (CopilotProviderId, String) -> Unit,
     onSaveByokKey: (String, String, String?, Boolean) -> Unit,
-    onPickManualPdf: () -> Unit
+    onPickManualPdf: () -> Unit,
+    onCheckDirectOta: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var apiKeyInput by remember { mutableStateOf("") }
     var modelInput by remember { mutableStateOf(uiState.selectedModelInput) }
     var saveToCloudVault by remember { mutableStateOf(true) }
@@ -443,6 +448,41 @@ fun ByokVaultAndVinScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Seleccionar y Subir Manual PDF")
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CockpitPalette.CardSurface)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text("Actualización Directa APK (obdai.frkqr.com)", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onCheckDirectOta,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("btn_check_direct_ota")
+                ) {
+                    Text("Buscar Actualización Directa OTA")
+                }
+                uiState.availableOtaUpdate?.let { ota ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ota.apkDownloadUrl)))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CockpitPalette.SafeEmerald,
+                            contentColor = Color(0xFF002611)
+                        )
+                    ) {
+                        Text("Descargar e Instalar v${ota.versionName}", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

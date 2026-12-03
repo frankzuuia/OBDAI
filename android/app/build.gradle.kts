@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -6,6 +7,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
 }
 
 android {
@@ -16,8 +24,8 @@ android {
         applicationId = "com.frkqr.obdai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.5.0-block5"
+        versionCode = 100
+        versionName = "1.0.0"
         resValue("string", "obdai_canonical_host", "obdai.frkqr.com")
         buildConfigField("String", "SUPABASE_URL", "\"https://tdshpcooogbflmsrpojr.supabase.co\"")
         buildConfigField(
@@ -25,7 +33,22 @@ android {
             "SUPABASE_PUBLISHABLE_KEY",
             "\"sb_publishable_3z3Oz52y8QycekyMbV9Zew_yzxDwllg\""
         )
+        buildConfigField("String", "OTA_MANIFEST_URL", "\"https://obdai.frkqr.com/version.json\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildFeatures {
@@ -36,6 +59,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePropsFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

@@ -138,7 +138,8 @@ fun ObdAiRootApp(
                             uiState = uiState,
                             onSelectProvider = controller::setSelectedAiProvider,
                             onSaveByokKey = controller::saveByokCredential,
-                            onPickManualPdf = onPickManualPdf
+                            onPickManualPdf = onPickManualPdf,
+                            onCheckDirectOta = controller::checkDirectOtaUpdate
                         )
                     }
                 }

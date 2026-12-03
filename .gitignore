@@ -6,6 +6,8 @@
 *.key
 *.jks
 *.keystore
+keystore.properties
+google-services.json
 local.properties
 service-account*.json
 

@@ -16,6 +16,7 @@
   },
   "include": [
     "packages/**/*.ts",
+    "portal-cloudflare/**/*.ts",
     "qa/**/*.ts"
   ],
   "exclude": [
