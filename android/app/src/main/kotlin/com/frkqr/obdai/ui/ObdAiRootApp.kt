@@ -211,6 +211,7 @@ fun ObdAiRootApp(
                                         controller.saveByokCredential(provWire, rawKey, mod, toVault, context)
                                     },
                                     onPickManualPdf = onPickManualPdf,
+                                    onDeleteManualPdf = controller::deleteManualPdf,
                                     onCheckDirectOta = controller::checkDirectOtaUpdate
                                 )
                             }

@@ -98,5 +98,9 @@ class AutoScannerDiscoveryAndAuthTest {
         val cleaned = sanitizeForNaturalSpanishTts("## **Paso 1:** Revisa la `bobina` _dos_.")
         assertEquals("Paso 1: Revisa la bobina dos.", cleaned)
         assertTrue(AndroidSpeechRecognizerTranscriber.describeSpeechErrorEs(9).contains("Micrófono"))
+        assertEquals(
+            "Manual_de_Taller_2024.pdf",
+            SupabaseMultiTenantPortalClient.sanitizeStorageFileName("Manual de Taller:2024.pdf")
+        )
     }
 }

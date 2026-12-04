@@ -9,10 +9,10 @@ export const OFFICIAL_CERT_SHA256_FINGERPRINT =
   '32:2B:98:28:9A:D4:2E:48:2E:29:DD:B7:BD:56:59:67:A2:90:57:CA:10:F4:E6:DC:0A:A7:FE:81:DB:FE:C8:D0';
 
 export const DEFAULT_GITHUB_RELEASE_APK_URL =
-  'https://github.com/frankzuuia/OBDAI/releases/download/v1.1.1/obdAI-v1.1.1-release.apk';
+  'https://github.com/frankzuuia/OBDAI/releases/download/v1.1.2/obdAI-v1.1.2-release.apk';
 
 export const DEFAULT_APK_SHA256_HEX =
-  '4494ab53773d61848d2076250936782a040d01d44491fda4ac55c86fffe14e17';
+  '703235c5cfdbe4335ab387633ea2aee7a3e8f452c581174a6f528bb9044e33a5';
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
@@ -39,21 +39,21 @@ export function buildDigitalAssetLinksJson(): string {
 }
 
 export function buildOtaVersionManifest(env: ObdAiPortalEnv): Record<string, unknown> {
-  const versionCode = Number.parseInt(env.APK_VERSION_CODE ?? '111', 10) || 111;
-  const versionName = env.APK_VERSION_NAME ?? '1.1.1';
+  const versionCode = Number.parseInt(env.APK_VERSION_CODE ?? '112', 10) || 112;
+  const versionName = env.APK_VERSION_NAME ?? '1.1.2';
   const sha256Hex = env.APK_SHA256_HEX ?? DEFAULT_APK_SHA256_HEX;
 
   return {
     appId: 'com.frkqr.obdai',
     versionCode,
     versionName,
-    apkDownloadUrl: 'https://obdai.frkqr.com/download/obdAI-v1.1.1-release.apk',
+    apkDownloadUrl: 'https://obdai.frkqr.com/download/obdAI-v1.1.2-release.apk',
     directOriginUrl: env.APK_RELEASE_URL ?? DEFAULT_GITHUB_RELEASE_APK_URL,
     sha256Hex,
     certSha256Fingerprint: OFFICIAL_CERT_SHA256_FINGERPRINT,
-    publishedAtIso: '2026-12-04T00:55:00Z',
+    publishedAtIso: '2026-12-04T01:26:00Z',
     releaseNotesEs:
-      'Versión 1.1.1 Producción: Voz en vivo para Android 14-16 (queries Speech/TTS + liberación limpia de micrófono), auto-detección de proveedor en Vault (MiniMax/Gemini/OpenAI), botón Hablar Ahora y transcripción en tiempo real.'
+      'Versión 1.1.2 Producción: Copiloto por Voz en Cabina para Android 14-16 (queries Speech/TTS + liberación limpia de micrófono), auto-detección de proveedor en Vault (MiniMax/Gemini/OpenAI), contraste blanco nítido en títulos y tarjetas, y biblioteca en vivo con auto-indexación IA de Manuales PDF.'
   };
 }
 
@@ -167,10 +167,10 @@ function renderDarkOledPortalHtml(manifest: Record<string, unknown>): string {
 
     <section class="cta-box">
       <div>
-        <div style="font-weight:700;font-size:18px;margin-bottom:6px;">Instalación Directa Android (8.0 a 15)</div>
+        <div style="font-weight:700;font-size:18px;margin-bottom:6px;">Instalación Directa Android (8.0 a 16)</div>
         <div style="color:var(--muted);font-size:14px;">Firmada criptográficamente (RSA-4096 V2/V3) • Sin bloqueos de tienda</div>
       </div>
-      <a class="btn-download" href="/download/obdAI-v1.1.1-release.apk">Descargar obdAI v${versionName} (.APK)</a>
+      <a class="btn-download" href="/download/obdAI-v1.1.2-release.apk">Descargar obdAI v${versionName} (.APK)</a>
     </section>
 
     <div class="features">

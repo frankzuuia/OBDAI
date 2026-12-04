@@ -80,6 +80,18 @@ data class TenantAiCredentialRowDto(
     val defaultModel: String? = null
 )
 
+@Serializable
+data class VehicleManualRowDto(
+    val id: String,
+    val title: String,
+    @SerialName("page_count")
+    val pageCount: Int? = null,
+    @SerialName("indexing_status")
+    val indexingStatus: String = "pending",
+    @SerialName("storage_object_path")
+    val storageObjectPath: String = ""
+)
+
 class SupabaseMultiTenantPortalClient(
     supabaseBaseUrl: String,
     private val publishableKey: String,
@@ -98,6 +110,19 @@ class SupabaseMultiTenantPortalClient(
         fun buildSignUpPath(redirectUrl: String = EMAIL_CONFIRM_REDIRECT_URL): String {
             val encoded = URLEncoder.encode(redirectUrl, StandardCharsets.UTF_8.name())
             return "/auth/v1/signup?redirect_to=$encoded"
+        }
+
+        fun sanitizeStorageFileName(rawFileName: String): String {
+            val sb = StringBuilder(rawFileName.length)
+            for (ch in rawFileName.trim()) {
+                val safe = when {
+                    ch.isLetterOrDigit() || ch == '.' || ch == '-' || ch == '_' -> ch
+                    else -> '_'
+                }
+                sb.append(safe)
+            }
+            val base = sb.toString().trim('_').ifEmpty { "manual_vehiculo.pdf" }
+            return if (base.endsWith(".pdf", ignoreCase = true)) base else "$base.pdf"
         }
 
         fun generatePkceCodeVerifier(): String {
@@ -347,6 +372,64 @@ class SupabaseMultiTenantPortalClient(
         ).trim().trim('"')
     }
 
+    suspend fun listTenantManuals(
+        bearerToken: String,
+        tenantId: String
+    ): List<VehicleManualRowDto> = withContext(Dispatchers.IO) {
+        val resp = executeJsonRequest(
+            method = "GET",
+            path = "/rest/v1/vehicle_manuals?select=id,title,page_count,indexing_status,storage_object_path&tenant_id=eq.$tenantId&order=created_at.desc",
+            bearerToken = bearerToken,
+            bodyJson = null
+        )
+        json.decodeFromString<List<VehicleManualRowDto>>(resp)
+    }
+
+    suspend fun triggerAutomaticManualIndexing(
+        bearerToken: String,
+        tenantId: String,
+        manualId: String
+    ): Int = withContext(Dispatchers.IO) {
+        val payload = buildJsonObject {
+            put("mode", JsonPrimitive("index_vehicle_manual"))
+            put("tenantId", JsonPrimitive(tenantId))
+            put("manualId", JsonPrimitive(manualId))
+        }.toString()
+
+        val resp = executeJsonRequest(
+            method = "POST",
+            path = "/functions/v1/obdai-copilot",
+            bearerToken = bearerToken,
+            bodyJson = payload
+        )
+        val obj = json.parseToJsonElement(resp).jsonObject
+        obj["chunksIndexed"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+    }
+
+    suspend fun deleteTenantManual(
+        bearerToken: String,
+        tenantId: String,
+        manualId: String,
+        storageObjectPath: String
+    ) = withContext(Dispatchers.IO) {
+        executeJsonRequest(
+            method = "DELETE",
+            path = "/rest/v1/vehicle_manuals?id=eq.$manualId&tenant_id=eq.$tenantId",
+            bearerToken = bearerToken,
+            bodyJson = null
+        )
+        if (storageObjectPath.isNotBlank()) {
+            runCatching {
+                executeJsonRequest(
+                    method = "DELETE",
+                    path = "/storage/v1/object/vehicle-manuals/$storageObjectPath",
+                    bearerToken = bearerToken,
+                    bodyJson = null
+                )
+            }
+        }
+    }
+
     suspend fun uploadVehicleManualPdf(
         bearerToken: String,
         tenantId: String,
@@ -354,8 +437,8 @@ class SupabaseMultiTenantPortalClient(
         fileName: String,
         manualTitle: String,
         pdfBytes: ByteArray
-    ): String = withContext(Dispatchers.IO) {
-        val cleanFile = fileName.replace(' ', '_')
+    ): VehicleManualRowDto = withContext(Dispatchers.IO) {
+        val cleanFile = sanitizeStorageFileName(fileName)
         val folder = vehicleId ?: "shared"
         val objectPath = "$tenantId/$folder/$cleanFile"
 
@@ -363,7 +446,7 @@ class SupabaseMultiTenantPortalClient(
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 30_000
+            readTimeout = 45_000
             doOutput = true
             setRequestProperty("apikey", publishableKey)
             setRequestProperty("Authorization", "Bearer $bearerToken")
@@ -388,19 +471,27 @@ class SupabaseMultiTenantPortalClient(
             put("tenant_id", JsonPrimitive(tenantId))
             if (vehicleId != null) put("vehicle_id", JsonPrimitive(vehicleId))
             put("manual_kind", JsonPrimitive("service_workshop_manual"))
-            put("title", JsonPrimitive(manualTitle.trim()))
+            put("title", JsonPrimitive(manualTitle.trim().ifBlank { cleanFile.removeSuffix(".pdf") }))
             put("storage_object_path", JsonPrimitive(objectPath))
             put("indexing_status", JsonPrimitive("pending"))
         }.toString()
 
-        executeJsonRequest(
+        val insertedJson = executeJsonRequest(
             method = "POST",
-            path = "/rest/v1/vehicle_manuals",
+            path = "/rest/v1/vehicle_manuals?select=id,title,page_count,indexing_status,storage_object_path",
             bearerToken = bearerToken,
             bodyJson = metadataBody,
-            preferHeader = "return=minimal"
+            preferHeader = "return=representation"
         )
-        objectPath
+        val created = json.decodeFromString<List<VehicleManualRowDto>>(insertedJson).first()
+        runCatching {
+            triggerAutomaticManualIndexing(
+                bearerToken = bearerToken,
+                tenantId = tenantId,
+                manualId = created.id
+            )
+        }
+        listTenantManuals(bearerToken, tenantId).firstOrNull { it.id == created.id } ?: created
     }
 
     private fun executeJsonRequest(

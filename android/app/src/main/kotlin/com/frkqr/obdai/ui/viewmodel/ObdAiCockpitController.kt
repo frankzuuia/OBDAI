@@ -31,6 +31,7 @@ import com.frkqr.obdai.network.SignUpOutcome
 import com.frkqr.obdai.network.SupabaseAuthSession
 import com.frkqr.obdai.network.SupabaseMultiTenantPortalClient
 import com.frkqr.obdai.network.TenantSummaryDto
+import com.frkqr.obdai.network.VehicleManualRowDto
 import com.frkqr.obdai.ota.DirectApkOtaUpdater
 import com.frkqr.obdai.ota.DirectApkReleaseManifest
 import com.frkqr.obdai.security.AndroidKeystoreSecretStore
@@ -112,9 +113,11 @@ data class CockpitMasterUiState(
     val userAcknowledgedReadinessReset: Boolean = false,
     val latestClearResult: DtcClearExecutionResult? = null,
 
-    // BYOK, OTA & VIN
+    // BYOK, Manuals, OTA & VIN
     val selectedProvider: CopilotProviderId = CopilotProviderId.GEMINI,
     val selectedModelInput: String = "",
+    val uploadedManuals: List<VehicleManualRowDto> = emptyList(),
+    val isUploadingManual: Boolean = false,
     val availableOtaUpdate: DirectApkReleaseManifest? = null,
     val statusBannerMessage: String? = null,
     val errorBannerMessage: String? = null
@@ -238,7 +241,26 @@ class ObdAiCockpitController(
         }
         val tok = _state.value.bearerToken
         if (tok.isNotBlank()) {
-            scope.launch { syncActiveVaultProviderForTenant(tok, tenant.id) }
+            scope.launch {
+                syncActiveVaultProviderForTenant(tok, tenant.id)
+                syncTenantManuals(tok, tenant.id)
+            }
+        }
+    }
+
+    private suspend fun syncTenantManuals(bearerToken: String, tenantId: String) {
+        val manuals = runCatching { portalClient.listTenantManuals(bearerToken, tenantId) }
+            .getOrDefault(emptyList())
+        _state.update { it.copy(uploadedManuals = manuals) }
+
+        val pending = manuals.filter { it.indexingStatus.equals("pending", ignoreCase = true) }
+        if (pending.isNotEmpty()) {
+            for (m in pending) {
+                runCatching { portalClient.triggerAutomaticManualIndexing(bearerToken, tenantId, m.id) }
+            }
+            val refreshed = runCatching { portalClient.listTenantManuals(bearerToken, tenantId) }
+                .getOrDefault(manuals)
+            _state.update { it.copy(uploadedManuals = refreshed) }
         }
     }
 
@@ -468,6 +490,7 @@ class ObdAiCockpitController(
         }
         if (primary != null) {
             syncActiveVaultProviderForTenant(auth.accessToken, primary.first.id)
+            syncTenantManuals(auth.accessToken, primary.first.id)
         }
     }
 
@@ -1115,8 +1138,15 @@ class ObdAiCockpitController(
         val tenantId = cur.activeTenant?.id ?: return
         if (cur.bearerToken.isBlank()) return
         scope.launch {
+            _state.update {
+                it.copy(
+                    isUploadingManual = true,
+                    errorBannerMessage = null,
+                    statusBannerMessage = "Subiendo e indexando manual '$title'..."
+                )
+            }
             runCatching {
-                val path = portalClient.uploadVehicleManualPdf(
+                val uploaded = portalClient.uploadVehicleManualPdf(
                     bearerToken = cur.bearerToken,
                     tenantId = tenantId,
                     vehicleId = cur.activeVehicleId,
@@ -1124,8 +1154,43 @@ class ObdAiCockpitController(
                     manualTitle = title,
                     pdfBytes = pdfBytes
                 )
+                val allManuals = portalClient.listTenantManuals(cur.bearerToken, tenantId)
                 _state.update {
-                    it.copy(statusBannerMessage = "Manual PDF guardado en bóveda del tenant: $path")
+                    it.copy(
+                        isUploadingManual = false,
+                        uploadedManuals = allManuals,
+                        statusBannerMessage = "Manual '${uploaded.title}' indexado y listo para IA."
+                    )
+                }
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        isUploadingManual = false,
+                        errorBannerMessage = err.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteManualPdf(manual: VehicleManualRowDto) {
+        val cur = _state.value
+        val tenantId = cur.activeTenant?.id ?: return
+        if (cur.bearerToken.isBlank()) return
+        scope.launch {
+            runCatching {
+                portalClient.deleteTenantManual(
+                    bearerToken = cur.bearerToken,
+                    tenantId = tenantId,
+                    manualId = manual.id,
+                    storageObjectPath = manual.storageObjectPath
+                )
+                val remaining = portalClient.listTenantManuals(cur.bearerToken, tenantId)
+                _state.update {
+                    it.copy(
+                        uploadedManuals = remaining,
+                        statusBannerMessage = "Manual '${manual.title}' eliminado."
+                    )
                 }
             }.onFailure { err ->
                 _state.update { it.copy(errorBannerMessage = err.message) }

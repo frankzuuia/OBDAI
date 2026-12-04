@@ -156,4 +156,80 @@ describe('Live Deployed Supabase Edge Function obdai-copilot & NHTSA vPIC E2E (B
     const body = (await resp.json()) as { error?: string };
     expect(body.error).toBe('BYOK_CREDENTIAL_NOT_FOUND:qwen');
   });
+
+  it('automatically extracts PDF text and indexes manual_chunks (pending -> ready) via index_vehicle_manual', async () => {
+    const alfaClient = createClient<Database>(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: { headers: { Authorization: `Bearer ${alfaJwt}` } },
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+
+    const minimalPdf = Buffer.from(
+      '%PDF-1.4\n' +
+        '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n' +
+        '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n' +
+        '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n' +
+        '4 0 obj << /Length 79 >> stream\n' +
+        'BT /F1 12 Tf 72 712 Td (Torque tornillos culata 85 Nm y fusible F14 bomba gasolina) Tj ET\n' +
+        'endstream endobj\n' +
+        '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n' +
+        'xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \n0000000370 00000 n \n' +
+        'trailer << /Size 6 /Root 1 0 R >>\nstartxref\n438\n%%EOF\n',
+      'utf8'
+    );
+
+    const objPath = `${alfaTenantId}/shared/qa_auto_index_manual.pdf`;
+    const up = await alfaClient.storage
+      .from('vehicle-manuals')
+      .upload(objPath, minimalPdf, { contentType: 'application/pdf', upsert: true });
+    expect(up.error).toBeNull();
+
+    const { data: createdManual, error: insErr } = await alfaClient
+      .from('vehicle_manuals')
+      .insert({
+        tenant_id: alfaTenantId,
+        manual_kind: 'service_workshop_manual',
+        title: 'QA Manual Auto-Index',
+        storage_object_path: objPath,
+        indexing_status: 'pending'
+      })
+      .select('id')
+      .single();
+    expect(insErr).toBeNull();
+    const manualId = createdManual!.id;
+
+    try {
+      const idxResp = await fetch(EDGE_URL, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${alfaJwt}`
+        },
+        body: JSON.stringify({
+          tenantId: alfaTenantId,
+          mode: 'index_vehicle_manual',
+          manualId
+        })
+      });
+      expect(idxResp.status).toBe(200);
+      const idxJson = (await idxResp.json()) as {
+        status: string;
+        indexingStatus: string;
+        chunksIndexed: number;
+      };
+      expect(idxJson.status).toBe('ok');
+      expect(idxJson.indexingStatus).toBe('ready');
+      expect(idxJson.chunksIndexed).toBeGreaterThanOrEqual(1);
+
+      const { data: chunks } = await alfaClient
+        .from('manual_chunks')
+        .select('content')
+        .eq('manual_id', manualId);
+      expect((chunks ?? []).length).toBeGreaterThanOrEqual(1);
+      expect(chunks![0]!.content).toContain('Torque tornillos culata');
+    } finally {
+      await alfaClient.from('vehicle_manuals').delete().eq('id', manualId);
+      await alfaClient.storage.from('vehicle-manuals').remove([objPath]);
+    }
+  });
 });

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,11 +72,15 @@ class MainActivity : ComponentActivity() {
                 if (uri != null) {
                     val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     if (bytes != null && bytes.isNotEmpty()) {
-                        val lastSeg = uri.lastPathSegment?.substringAfterLast('/') ?: "manual_taller.pdf"
-                        val cleanName = if (lastSeg.endsWith(".pdf", ignoreCase = true)) lastSeg else "$lastSeg.pdf"
+                        val displayName = resolvePdfDisplayName(uri)
+                        val cleanName = if (displayName.endsWith(".pdf", ignoreCase = true)) {
+                            displayName
+                        } else {
+                            "$displayName.pdf"
+                        }
                         cockpitController.uploadManualPdf(
                             fileName = cleanName,
-                            title = cleanName.removeSuffix(".pdf"),
+                            title = cleanName.removeSuffix(".pdf").removeSuffix(".PDF").replace('_', ' '),
                             pdfBytes = bytes
                         )
                     }
@@ -113,6 +118,22 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleDeepLinkIntent(intent)
+    }
+
+    private fun resolvePdfDisplayName(uri: Uri): String {
+        val queried = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(idx)?.trim()?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+        if (!queried.isNullOrBlank()) return queried
+        val seg = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')?.trim()
+        return if (!seg.isNullOrBlank()) "Manual_$seg.pdf" else "Manual_Vehiculo.pdf"
     }
 
     private fun handleDeepLinkIntent(intent: Intent?) {

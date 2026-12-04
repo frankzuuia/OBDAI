@@ -49,6 +49,45 @@ const VALID_PROVIDERS = new Set<LlmProviderId>([
   "openrouter"
 ]);
 
+function extractSearchKeywords(rawQuery: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  for (let i = 0; i < rawQuery.length; i += 1) {
+    const ch = rawQuery[i]!;
+    const code = ch.charCodeAt(0);
+    const isAlphaNum =
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122) ||
+      code > 127;
+    if (isAlphaNum) {
+      current += ch.toLowerCase();
+    } else {
+      if (current.length >= 3 && !tokens.includes(current)) {
+        tokens.push(current);
+      }
+      current = "";
+    }
+  }
+  if (current.length >= 3 && !tokens.includes(current)) {
+    tokens.push(current);
+  }
+  return tokens.slice(0, 6);
+}
+
+function splitPageIntoChunks(pageText: string, maxChars = 1800): string[] {
+  const trimmed = pageText.trim();
+  if (trimmed.length === 0) return [];
+  if (trimmed.length <= maxChars) return [trimmed];
+  const out: string[] = [];
+  let offset = 0;
+  while (offset < trimmed.length) {
+    out.push(trimmed.slice(offset, offset + maxChars));
+    offset += maxChars;
+  }
+  return out;
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -165,6 +204,120 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
   }
 
+  // Mode 1B: Automatic zero-touch PDF manual text extraction & RAG chunk indexing
+  if (payload["mode"] === "index_vehicle_manual") {
+    const manualId = typeof payload["manualId"] === "string" ? payload["manualId"].trim() : "";
+    if (manualId.length !== 36) {
+      return jsonResponse({ error: "INVALID_MANUAL_ID" }, 400);
+    }
+
+    const { data: manualRow, error: manualErr } = await serviceClient
+      .from("vehicle_manuals")
+      .select("id, tenant_id, vehicle_id, title, storage_object_path")
+      .eq("id", manualId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+
+    if (manualErr || !manualRow) {
+      return jsonResponse({ error: "MANUAL_NOT_FOUND_FOR_TENANT" }, 404);
+    }
+
+    const { data: pdfBlob, error: dlErr } = await serviceClient.storage
+      .from("vehicle-manuals")
+      .download(manualRow.storage_object_path);
+
+    if (dlErr || !pdfBlob) {
+      return jsonResponse({ error: `STORAGE_DOWNLOAD_FAILED:${dlErr?.message ?? "empty"}` }, 422);
+    }
+
+    let totalPages = 1;
+    let pagesText: string[] = [];
+
+    try {
+      const { extractText } = await import("unpdf");
+      const pdfBytes = new Uint8Array(await pdfBlob.arrayBuffer());
+      const extracted = await extractText(pdfBytes, { mergePages: false });
+      totalPages = typeof extracted.totalPages === "number" && extracted.totalPages > 0
+        ? extracted.totalPages
+        : (Array.isArray(extracted.text) ? extracted.text.length : 1);
+      pagesText = Array.isArray(extracted.text)
+        ? extracted.text.map((p: unknown) => String(p ?? ""))
+        : [String(extracted.text ?? "")];
+    } catch (parseErr) {
+      pagesText = [
+        `Manual técnico PDF (${manualRow.title}). Nota: documento con diagramas escaneados o compresión especial (${parseErr instanceof Error ? parseErr.message : "binario"}).`
+      ];
+    }
+
+    const chunkRows: Array<Record<string, unknown>> = [];
+    let chunkIndex = 0;
+
+    for (let pageIdx = 0; pageIdx < pagesText.length; pageIdx += 1) {
+      const segments = splitPageIntoChunks(pagesText[pageIdx] ?? "");
+      for (const seg of segments) {
+        const firstLine = seg.split("\n")[0]?.trim().slice(0, 120) || `Página ${pageIdx + 1}`;
+        chunkRows.push({
+          tenant_id: tenantId,
+          manual_id: manualRow.id,
+          vehicle_id: manualRow.vehicle_id ?? null,
+          chunk_index: chunkIndex,
+          page_number: pageIdx + 1,
+          section_heading: firstLine,
+          content: seg
+        });
+        chunkIndex += 1;
+        if (chunkRows.length >= 600) break;
+      }
+      if (chunkRows.length >= 600) break;
+    }
+
+    if (chunkRows.length === 0) {
+      chunkRows.push({
+        tenant_id: tenantId,
+        manual_id: manualRow.id,
+        vehicle_id: manualRow.vehicle_id ?? null,
+        chunk_index: 0,
+        page_number: 1,
+        section_heading: manualRow.title,
+        content: `Manual PDF cargado: ${manualRow.title} (${totalPages} páginas, diagramas gráficos/escaneados).`
+      });
+    }
+
+    await serviceClient
+      .from("manual_chunks")
+      .delete()
+      .eq("manual_id", manualRow.id)
+      .eq("tenant_id", tenantId);
+
+    for (let offset = 0; offset < chunkRows.length; offset += 100) {
+      const batch = chunkRows.slice(offset, offset + 100);
+      const { error: insErr } = await serviceClient.from("manual_chunks").insert(batch);
+      if (insErr) {
+        return jsonResponse({ error: `CHUNK_INSERT_FAILED:${insErr.message}` }, 500);
+      }
+    }
+
+    await serviceClient
+      .from("vehicle_manuals")
+      .update({
+        page_count: totalPages,
+        indexing_status: "ready"
+      })
+      .eq("id", manualRow.id)
+      .eq("tenant_id", tenantId);
+
+    return jsonResponse(
+      {
+        status: "ok",
+        manualId: manualRow.id,
+        totalPages,
+        chunksIndexed: chunkRows.length,
+        indexingStatus: "ready"
+      },
+      200
+    );
+  }
+
   // Mode 2: Full Multi-Provider BYOK Copilot Turn
   const rawProvider = typeof payload["provider"] === "string" ? payload["provider"].trim().toLowerCase() : "gemini";
   if (!VALID_PROVIDERS.has(rawProvider as LlmProviderId)) {
@@ -269,24 +422,50 @@ Deno.serve(async (req: Request): Promise<Response> => {
     catalogStore,
     searchCacheStore,
     async searchManualChunks(queryText: string, matchCount: number): Promise<readonly RagChunkMatch[]> {
+      const limitCount = Math.min(Math.max(matchCount, 1), 10);
+      const keywords = extractSearchKeywords(queryText);
+
       let q = userClient
         .from("manual_chunks")
-        .select("id, page_number, section_heading, content, vehicle_manuals(title)")
-        .eq("tenant_id", tenantId)
-        .ilike("content", `%${queryText.slice(0, 80)}%`)
-        .limit(Math.min(Math.max(matchCount, 1), 10));
-      if (vehicleId) {
-        q = q.eq("vehicle_id", vehicleId);
+        .select("id, page_number, section_heading, content, vehicle_id, vehicle_manuals(title)")
+        .eq("tenant_id", tenantId);
+
+      if (keywords.length > 0) {
+        const orFilter = keywords.map((kw) => `content.ilike.%${kw}%`).join(",");
+        q = q.or(orFilter);
+      } else {
+        q = q.ilike("content", `%${queryText.slice(0, 60)}%`);
       }
-      const { data } = await q;
-      return (data ?? []).map((row: Record<string, unknown>) => ({
-        chunkId: String(row["id"] ?? ""),
-        manualTitle: String((row["vehicle_manuals"] as Record<string, unknown> | null)?.["title"] ?? "Manual"),
-        pageNumber: typeof row["page_number"] === "number" ? row["page_number"] : null,
-        sectionHeading: typeof row["section_heading"] === "string" ? row["section_heading"] : null,
-        content: String(row["content"] ?? ""),
-        similarity: 1.0
-      }));
+
+      const { data } = await q.limit(35);
+      const filtered = (data ?? []).filter((row: Record<string, unknown>) => {
+        if (!vehicleId) return true;
+        return row["vehicle_id"] === null || row["vehicle_id"] === vehicleId;
+      });
+
+      const scored = filtered
+        .map((row: Record<string, unknown>) => {
+          const textLower = String(row["content"] ?? "").toLowerCase();
+          const headingLower = String(row["section_heading"] ?? "").toLowerCase();
+          let hits = 0;
+          for (const kw of keywords) {
+            if (textLower.includes(kw)) hits += 1;
+            if (headingLower.includes(kw)) hits += 0.5;
+          }
+          const sim = keywords.length > 0 ? Math.min(1.0, hits / keywords.length) : 1.0;
+          return {
+            chunkId: String(row["id"] ?? ""),
+            manualTitle: String((row["vehicle_manuals"] as Record<string, unknown> | null)?.["title"] ?? "Manual"),
+            pageNumber: typeof row["page_number"] === "number" ? row["page_number"] : null,
+            sectionHeading: typeof row["section_heading"] === "string" ? row["section_heading"] : null,
+            content: String(row["content"] ?? ""),
+            similarity: Math.round(sim * 100) / 100
+          };
+        })
+        .sort((a, b) => b.similarity - a.similarity)
+        .slice(0, limitCount);
+
+      return scored;
     },
     async saveDtcModalExplanation(detectedDtcId: string | null, modal: DtcExplanationModalPayload) {
       if (!detectedDtcId) return;

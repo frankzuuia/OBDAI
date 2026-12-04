@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Key
@@ -76,6 +77,7 @@ import com.frkqr.obdai.BuildConfig
 import com.frkqr.obdai.engine.model.CopilotProviderId
 import com.frkqr.obdai.engine.model.EngineOperatingRegime
 import com.frkqr.obdai.network.TenantSummaryDto
+import com.frkqr.obdai.network.VehicleManualRowDto
 import com.frkqr.obdai.service.CabinCopilotLifecycleStatus
 import com.frkqr.obdai.ui.components.GlassCard
 import com.frkqr.obdai.ui.components.GlassGradientButton
@@ -679,6 +681,7 @@ fun ByokVaultAndVinScreen(
     onSelectProvider: (CopilotProviderId, String) -> Unit,
     onSaveByokKey: (String, String, String?, Boolean) -> Unit,
     onPickManualPdf: () -> Unit,
+    onDeleteManualPdf: (VehicleManualRowDto) -> Unit = {},
     onCheckDirectOta: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -774,11 +777,15 @@ fun ByokVaultAndVinScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Key, contentDescription = null, tint = CockpitPalette.ElectricCyan)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Conecta tu Llave de IA (BYOK)", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Conecta tu Llave de IA (BYOK)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = CockpitPalette.TextPrimary
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Pega tu API Key una sola vez (Gemini, OpenAI, Claude, DeepSeek, Groq) para desbloquear explicaciones inteligentes y visión del motor.",
+                text = "Pega tu API Key una sola vez (Gemini, OpenAI, Claude, DeepSeek, MiniMax) para desbloquear explicaciones inteligentes y visión del motor.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = CockpitPalette.TextSecondary
             )
@@ -790,14 +797,23 @@ fun ByokVaultAndVinScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (prov in CopilotProviderId.entries) {
+                    val selected = uiState.selectedProvider == prov
                     FilterChip(
-                        selected = uiState.selectedProvider == prov,
+                        selected = selected,
                         onClick = { onSelectProvider(prov, modelInput) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CockpitPalette.ElectricCyan.copy(alpha = 0.20f),
-                            selectedLabelColor = CockpitPalette.ElectricCyan
+                            selectedContainerColor = CockpitPalette.ElectricCyan.copy(alpha = 0.22f),
+                            selectedLabelColor = CockpitPalette.ElectricCyan,
+                            containerColor = Color(0x660B1424),
+                            labelColor = CockpitPalette.TextPrimary
                         ),
-                        label = { Text(prov.name) }
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = CockpitPalette.SubtleBorder,
+                            selectedBorderColor = CockpitPalette.ElectricCyan
+                        ),
+                        label = { Text(prov.name, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
                     )
                 }
             }
@@ -893,22 +909,91 @@ fun ByokVaultAndVinScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Description, contentDescription = null, tint = CockpitPalette.SafeEmerald)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Manuales de Servicio PDF", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Manuales de Servicio PDF",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = CockpitPalette.TextPrimary
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Sube diagramas o manuales de tu vehículo para que el copiloto los consulte.",
+                text = "Sube el manual de usuario o taller para que el copiloto consulte torques, fusibles y diagramas reales.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = CockpitPalette.TextSecondary
             )
+
+            if (uiState.uploadedManuals.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                for (manual in uiState.uploadedManuals) {
+                    val isReady = manual.indexingStatus.equals("ready", ignoreCase = true)
+                    val statusTint = if (isReady) CockpitPalette.SafeEmerald else CockpitPalette.CautionAmber
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0x6608101E),
+                        border = BorderStroke(1.dp, statusTint.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Description,
+                                contentDescription = null,
+                                tint = statusTint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = manual.title,
+                                    color = CockpitPalette.TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.5.sp
+                                )
+                                val pagesLabel = manual.pageCount?.let { "$it págs • " } ?: ""
+                                Text(
+                                    text = pagesLabel + if (isReady) "Listo para IA" else "Indexando...",
+                                    color = statusTint,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteManualPdf(manual) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Eliminar manual",
+                                    tint = CockpitPalette.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
                 onClick = onPickManualPdf,
+                enabled = !uiState.isUploadingManual,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, CockpitPalette.SafeEmerald.copy(alpha = 0.55f)),
+                border = BorderStroke(1.dp, CockpitPalette.SafeEmerald.copy(alpha = 0.65f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Seleccionar y Subir Manual PDF", color = CockpitPalette.SafeEmerald, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (uiState.isUploadingManual) {
+                        "Subiendo e indexando PDF..."
+                    } else {
+                        "Seleccionar y Subir Manual PDF"
+                    },
+                    color = CockpitPalette.SafeEmerald,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
 
@@ -922,7 +1007,11 @@ fun ByokVaultAndVinScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = CockpitPalette.ElectricCyan)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Actualización Directa APK", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Actualización Directa APK",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = CockpitPalette.TextPrimary
+                    )
                 }
                 Text(
                     text = "v${BuildConfig.VERSION_NAME}",
