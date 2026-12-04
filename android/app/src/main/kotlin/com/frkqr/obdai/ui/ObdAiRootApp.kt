@@ -181,6 +181,12 @@ fun ObdAiRootApp(
                                     onToggleScreenLockedVoice = { enabled ->
                                         controller.toggleScreenLockedCabinVoice(context, enabled)
                                     },
+                                    onTriggerTalkNow = {
+                                        controller.triggerImmediateVoiceListen(context)
+                                    },
+                                    onSubmitPromptText = { prompt ->
+                                        controller.submitCopilotVoiceOrTextPrompt(context, prompt)
+                                    },
                                     onRequestEngineBayCamera = onRequestEngineBayCamera,
                                     onNavigateToByok = { controller.selectTab(CockpitBottomTab.BYOK_AND_VIN) }
                                 )
@@ -198,8 +204,12 @@ fun ObdAiRootApp(
                                     uiState = uiState,
                                     onSelectTenant = controller::selectActiveTenant,
                                     onSignOut = controller::signOut,
-                                    onSelectProvider = controller::setSelectedAiProvider,
-                                    onSaveByokKey = controller::saveByokCredential,
+                                    onSelectProvider = { prov, mod ->
+                                        controller.setSelectedAiProvider(prov, mod, context)
+                                    },
+                                    onSaveByokKey = { provWire, rawKey, mod, toVault ->
+                                        controller.saveByokCredential(provWire, rawKey, mod, toVault, context)
+                                    },
                                     onPickManualPdf = onPickManualPdf,
                                     onCheckDirectOta = controller::checkDirectOtaUpdate
                                 )

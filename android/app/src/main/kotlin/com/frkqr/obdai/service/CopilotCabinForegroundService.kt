@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 enum class CabinCopilotLifecycleStatus {
     STOPPED,
     LISTENING_SCREEN_LOCK_READY,
+    ACTIVE_SPEECH_RECOGNITION,
     PAUSED_MUTED,
     THINKING_COPILOT,
     SPEAKING_TTS,
@@ -67,10 +68,20 @@ data class CabinCopilotUiState(
     val status: CabinCopilotLifecycleStatus = CabinCopilotLifecycleStatus.STOPPED,
     val wakeLockHeld: Boolean = false,
     val activeWizard: WizardStateSnapshotPayload? = null,
+    val partialTranscript: String? = null,
     val lastUserTranscript: String? = null,
     val lastAssistantReply: String? = null,
     val lastErrorMessage: String? = null
 )
+
+object CabinVoiceLiveStateBus {
+    private val _state = MutableStateFlow(CabinCopilotUiState())
+    val state: StateFlow<CabinCopilotUiState> = _state.asStateFlow()
+
+    fun publish(next: CabinCopilotUiState) {
+        _state.value = next
+    }
+}
 
 object CabinRuntimeDependencyRegistry {
     var customCopilotClient: ObdAiCopilotClient? = null
@@ -85,6 +96,7 @@ object CabinRuntimeDependencyRegistry {
         customSpeechTranscriber = null
         customOfflineRepository = null
         liveSnapshotProvider = { null }
+        CabinVoiceLiveStateBus.publish(CabinCopilotUiState())
     }
 }
 
@@ -99,6 +111,8 @@ class CopilotCabinForegroundService : Service() {
         const val ACTION_PAUSE_LISTENING = "com.frkqr.obdai.action.PAUSE_LISTENING"
         const val ACTION_RESUME_LISTENING = "com.frkqr.obdai.action.RESUME_LISTENING"
         const val ACTION_TOGGLE_PLAY_PAUSE = "com.frkqr.obdai.action.TOGGLE_PLAY_PAUSE"
+        const val ACTION_TRIGGER_IMMEDIATE_LISTEN = "com.frkqr.obdai.action.TRIGGER_IMMEDIATE_LISTEN"
+        const val ACTION_UPDATE_PROVIDER_CONFIG = "com.frkqr.obdai.action.UPDATE_PROVIDER_CONFIG"
         const val ACTION_SUBMIT_SPOKEN_TEXT = "com.frkqr.obdai.action.SUBMIT_SPOKEN_TEXT"
         const val ACTION_STOP_CABIN_COPILOT = "com.frkqr.obdai.action.STOP_CABIN_COPILOT"
 
@@ -138,6 +152,12 @@ class CopilotCabinForegroundService : Service() {
     private var offlineRepository: OfflineFirstDiagnosticRepository? = null
     private var ownedDatabase: ObdAiOfflineDatabase? = null
 
+    private fun emitState(transform: (CabinCopilotUiState) -> CabinCopilotUiState) {
+        val updated = transform(_uiState.value)
+        _uiState.value = updated
+        CabinVoiceLiveStateBus.publish(updated)
+    }
+
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -146,6 +166,22 @@ class CopilotCabinForegroundService : Service() {
             ACTION_PAUSE_LISTENING -> pauseHandsFreeListening()
             ACTION_RESUME_LISTENING -> resumeHandsFreeListening()
             ACTION_TOGGLE_PLAY_PAUSE -> toggleHandsFreeListening()
+            ACTION_TRIGGER_IMMEDIATE_LISTEN -> {
+                audioTtsController?.interruptAndReleaseFocus()
+                captureEngine?.requestImmediateActiveListen()
+            }
+            ACTION_UPDATE_PROVIDER_CONFIG -> {
+                val cur = sessionConfig
+                if (cur != null) {
+                    val rawProv = intent.getStringExtra(EXTRA_PROVIDER).orEmpty().uppercase()
+                    val nextProv = CopilotProviderId.entries.firstOrNull { it.name == rawProv } ?: cur.provider
+                    sessionConfig = cur.copy(
+                        provider = nextProv,
+                        model = intent.getStringExtra(EXTRA_MODEL) ?: cur.model,
+                        ephemeralProviderApiKey = intent.getStringExtra(EXTRA_EPHEMERAL_AI_KEY) ?: cur.ephemeralProviderApiKey
+                    )
+                }
+            }
             ACTION_SUBMIT_SPOKEN_TEXT -> {
                 val transcript = intent.getStringExtra(EXTRA_SPOKEN_TRANSCRIPT).orEmpty()
                 if (transcript.isNotBlank()) {
@@ -191,16 +227,19 @@ class CopilotCabinForegroundService : Service() {
         )
         promoteToForegroundWithTypes(notification)
 
-        if (config.startHardwareMicLoopImmediately) {
-            captureEngine?.startHardwareVadLoop()
+        updateMediaSessionPlaybackState(isListening = true)
+        emitState {
+            it.copy(
+                status = CabinCopilotLifecycleStatus.LISTENING_SCREEN_LOCK_READY,
+                wakeLockHeld = wakeLock?.isHeld == true,
+                partialTranscript = null,
+                lastErrorMessage = null
+            )
         }
 
-        updateMediaSessionPlaybackState(isListening = true)
-        _uiState.value = _uiState.value.copy(
-            status = CabinCopilotLifecycleStatus.LISTENING_SCREEN_LOCK_READY,
-            wakeLockHeld = wakeLock?.isHeld == true,
-            lastErrorMessage = null
-        )
+        if (config.startHardwareMicLoopImmediately) {
+            captureEngine?.startHardwareVadLoop(startWithImmediateListen = true)
+        }
     }
 
     private fun promoteToForegroundWithTypes(notification: Notification) {
@@ -237,10 +276,12 @@ class CopilotCabinForegroundService : Service() {
                 supabasePublishableKey = config.supabasePublishableKey
             )
 
-        turnCoordinator = VoiceTurnCoordinator(
-            copilotClient = client,
-            liveSnapshotProvider = CabinRuntimeDependencyRegistry.liveSnapshotProvider
-        )
+        if (turnCoordinator == null) {
+            turnCoordinator = VoiceTurnCoordinator(
+                copilotClient = client,
+                liveSnapshotProvider = CabinRuntimeDependencyRegistry.liveSnapshotProvider
+            )
+        }
 
         if (offlineRepository == null) {
             val customRepo = CabinRuntimeDependencyRegistry.customOfflineRepository
@@ -255,11 +296,32 @@ class CopilotCabinForegroundService : Service() {
 
         if (captureEngine == null) {
             val stt = CabinRuntimeDependencyRegistry.customSpeechTranscriber
-                ?: AndroidSpeechRecognizerTranscriber(applicationContext)
+                ?: AndroidSpeechRecognizerTranscriber(
+                    appContext = applicationContext,
+                    onListeningReady = {
+                        emitState {
+                            it.copy(
+                                status = CabinCopilotLifecycleStatus.ACTIVE_SPEECH_RECOGNITION,
+                                lastErrorMessage = null
+                            )
+                        }
+                    },
+                    onPartialTranscript = { partial ->
+                        emitState { it.copy(partialTranscript = partial) }
+                    },
+                    onRecognizerError = { _, msg ->
+                        emitState {
+                            it.copy(
+                                status = CabinCopilotLifecycleStatus.ERROR_RECOVERABLE,
+                                lastErrorMessage = msg
+                            )
+                        }
+                    }
+                )
             captureEngine = HandsFreeVoiceCaptureEngine(
                 vadProcessor = vadProcessor,
                 speechTranscriber = stt,
-                onUtteranceTranscribed = { spoken -> dispatchUserUtterance(spoken) }
+                onUtteranceTranscribed = { spoken -> processUserUtteranceAwait(spoken) }
             )
         }
     }
@@ -333,20 +395,25 @@ class CopilotCabinForegroundService : Service() {
         audioTtsController?.interruptAndReleaseFocus()
         updateMediaSessionPlaybackState(isListening = false)
         refreshForegroundNotification("Micrófono en pausa (toca Reanudar o botón de volante)")
-        _uiState.value = _uiState.value.copy(
-            status = CabinCopilotLifecycleStatus.PAUSED_MUTED,
-            wakeLockHeld = wakeLock?.isHeld == true
-        )
+        emitState {
+            it.copy(
+                status = CabinCopilotLifecycleStatus.PAUSED_MUTED,
+                wakeLockHeld = wakeLock?.isHeld == true
+            )
+        }
     }
 
     fun resumeHandsFreeListening() {
         captureEngine?.setPaused(false)
+        captureEngine?.requestImmediateActiveListen()
         updateMediaSessionPlaybackState(isListening = true)
         refreshForegroundNotification("Escucha activa con pantalla bloqueada (\$0 en silencio)")
-        _uiState.value = _uiState.value.copy(
-            status = CabinCopilotLifecycleStatus.LISTENING_SCREEN_LOCK_READY,
-            wakeLockHeld = wakeLock?.isHeld == true
-        )
+        emitState {
+            it.copy(
+                status = CabinCopilotLifecycleStatus.LISTENING_SCREEN_LOCK_READY,
+                wakeLockHeld = wakeLock?.isHeld == true
+            )
+        }
     }
 
     fun toggleHandsFreeListening() {
@@ -367,12 +434,15 @@ class CopilotCabinForegroundService : Service() {
         val cfg = sessionConfig ?: return
         val coordinator = turnCoordinator ?: return
 
-        _uiState.value = _uiState.value.copy(
-            status = CabinCopilotLifecycleStatus.THINKING_COPILOT,
-            lastUserTranscript = spokenTranscript,
-            lastErrorMessage = null
-        )
-        refreshForegroundNotification("Analizando datos del vehículo...")
+        emitState {
+            it.copy(
+                status = CabinCopilotLifecycleStatus.THINKING_COPILOT,
+                partialTranscript = null,
+                lastUserTranscript = spokenTranscript,
+                lastErrorMessage = null
+            )
+        }
+        refreshForegroundNotification("Consultando a ${cfg.provider.name}...")
 
         try {
             val turnResult = coordinator.submitSpokenUtterance(
@@ -396,11 +466,14 @@ class CopilotCabinForegroundService : Service() {
                 )
             }
 
-            _uiState.value = _uiState.value.copy(
-                status = CabinCopilotLifecycleStatus.SPEAKING_TTS,
-                activeWizard = wizard,
-                lastAssistantReply = turnResult.copilotResponse.answerText
-            )
+            emitState {
+                it.copy(
+                    status = CabinCopilotLifecycleStatus.SPEAKING_TTS,
+                    activeWizard = wizard,
+                    lastAssistantReply = turnResult.copilotResponse.answerText
+                )
+            }
+            refreshForegroundNotification("Respondiendo en voz alta...")
 
             audioTtsController?.speakSegmentsWithDucking(turnResult.speechSegments)
 
@@ -410,12 +483,14 @@ class CopilotCabinForegroundService : Service() {
                 CabinCopilotLifecycleStatus.LISTENING_SCREEN_LOCK_READY
             }
             refreshForegroundNotification("Escucha activa con pantalla bloqueada (\$0 en silencio)")
-            _uiState.value = _uiState.value.copy(status = postStatus)
+            emitState { it.copy(status = postStatus) }
         } catch (e: Exception) {
-            _uiState.value = _uiState.value.copy(
-                status = CabinCopilotLifecycleStatus.ERROR_RECOVERABLE,
-                lastErrorMessage = e.message ?: "Error de red con copiloto"
-            )
+            emitState {
+                it.copy(
+                    status = CabinCopilotLifecycleStatus.ERROR_RECOVERABLE,
+                    lastErrorMessage = e.message ?: "Error al consultar el copiloto IA"
+                )
+            }
         }
     }
 
@@ -509,10 +584,12 @@ class CopilotCabinForegroundService : Service() {
         }
         mediaSession = null
         releasePartialWakeLock()
-        _uiState.value = CabinCopilotUiState(
+        val stopped = CabinCopilotUiState(
             status = CabinCopilotLifecycleStatus.STOPPED,
             wakeLockHeld = false
         )
+        _uiState.value = stopped
+        CabinVoiceLiveStateBus.publish(stopped)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

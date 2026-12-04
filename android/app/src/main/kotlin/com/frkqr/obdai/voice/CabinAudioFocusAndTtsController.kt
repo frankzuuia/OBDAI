@@ -21,17 +21,61 @@ interface TtsSpeechEnginePort {
     fun shutdown()
 }
 
+fun sanitizeForNaturalSpanishTts(rawText: String): String {
+    val sb = StringBuilder(rawText.length)
+    var prevWasSpace = false
+    for (ch in rawText) {
+        if (ch == '*' || ch == '#' || ch == '`' || ch == '_') continue
+        val normalized = if (ch == '\n' || ch == '\r' || ch == '\t') ' ' else ch
+        if (normalized == ' ') {
+            if (!prevWasSpace) {
+                sb.append(' ')
+                prevWasSpace = true
+            }
+        } else {
+            sb.append(normalized)
+            prevWasSpace = false
+        }
+    }
+    return sb.toString().trim()
+}
+
 class AndroidPlatformTtsEngine(
     context: Context,
-    locale: Locale = Locale("es", "MX")
+    preferredLocale: Locale = Locale("es", "MX")
 ) : TtsSpeechEnginePort {
     private val readyDeferred = CompletableDeferred<Boolean>()
     private val pendingCompletions = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
+    private var engineRef: TextToSpeech? = null
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
-        readyDeferred.complete(status == TextToSpeech.SUCCESS)
+        val eng = engineRef
+        if (status == TextToSpeech.SUCCESS && eng != null) {
+            runCatching {
+                val candidates = listOf(
+                    preferredLocale,
+                    Locale("es", "US"),
+                    Locale("es", "ES"),
+                    Locale("es")
+                )
+                for (loc in candidates) {
+                    val res = eng.setLanguage(loc)
+                    if (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED) {
+                        break
+                    }
+                }
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                eng.setAudioAttributes(attrs)
+            }
+            readyDeferred.complete(true)
+        } else {
+            readyDeferred.complete(false)
+        }
     }.also { engine ->
-        engine.language = locale
+        engineRef = engine
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
@@ -59,17 +103,19 @@ class AndroidPlatformTtsEngine(
     }
 
     override suspend fun speakUtteranceAndAwait(utteranceId: String, textEs: String): Boolean {
-        val ready = withTimeoutOrNull(4_000L) { readyDeferred.await() } ?: false
+        val clean = sanitizeForNaturalSpanishTts(textEs)
+        if (clean.isEmpty()) return false
+        val ready = withTimeoutOrNull(5_000L) { readyDeferred.await() } ?: false
         if (!ready) return false
 
         val doneSignal = CompletableDeferred<Boolean>()
         pendingCompletions[utteranceId] = doneSignal
-        val queueResult = tts.speak(textEs, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        val queueResult = tts.speak(clean, TextToSpeech.QUEUE_ADD, null, utteranceId)
         if (queueResult != TextToSpeech.SUCCESS) {
             pendingCompletions.remove(utteranceId)
             return false
         }
-        return withTimeoutOrNull(30_000L) { doneSignal.await() } ?: false
+        return withTimeoutOrNull(45_000L) { doneSignal.await() } ?: false
     }
 
     override fun stopSpeaking() {
@@ -108,7 +154,7 @@ class CabinAudioFocusAndTtsController(
         lastSubmittedSegments = segments
 
         val audioAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
 

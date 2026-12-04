@@ -27,15 +27,15 @@ describe('obdai.frkqr.com Isolated Cloudflare Portal Worker', () => {
     expect(verRes.status).toBe(200);
     const manifest = (await verRes.json()) as Record<string, unknown>;
     expect(manifest['appId']).toBe('com.frkqr.obdai');
-    expect(manifest['versionCode']).toBe(110);
+    expect(manifest['versionCode']).toBe(111);
     expect(manifest['sha256Hex']).toBe('abc123sha256');
 
     const dlRes = await worker.fetch(
-      new Request('https://obdai.frkqr.com/download/obdAI-v1.1.0-release.apk'),
+      new Request('https://obdai.frkqr.com/download/obdAI-v1.1.1-release.apk'),
       {}
     );
     expect(dlRes.status).toBe(302);
-    expect(dlRes.headers.get('Location')).toContain('obdAI-v1.1.0-release.apk');
+    expect(dlRes.headers.get('Location')).toContain('obdAI-v1.1.1-release.apk');
   });
 
   it('renders Dark-OLED HTML landing page with SHA-256 metadata on /', async () => {

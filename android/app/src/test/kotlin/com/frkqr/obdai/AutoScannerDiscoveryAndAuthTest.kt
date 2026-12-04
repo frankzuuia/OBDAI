@@ -3,6 +3,8 @@ package com.frkqr.obdai
 import com.frkqr.obdai.hardware.ScannerNameHeuristics
 import com.frkqr.obdai.network.SignUpOutcome
 import com.frkqr.obdai.network.SupabaseMultiTenantPortalClient
+import com.frkqr.obdai.voice.AndroidSpeechRecognizerTranscriber
+import com.frkqr.obdai.voice.sanitizeForNaturalSpanishTts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,5 +91,12 @@ class AutoScannerDiscoveryAndAuthTest {
         assertTrue(path.startsWith("/auth/v1/signup?redirect_to="))
         assertTrue(path.contains("obdai.frkqr.com"))
         assertFalse(path.contains("localhost"))
+    }
+
+    @Test
+    fun `TTS sanitizer strips markdown symbols cleanly and SpeechRecognizer errors map to Spanish`() {
+        val cleaned = sanitizeForNaturalSpanishTts("## **Paso 1:** Revisa la `bobina` _dos_.")
+        assertEquals("Paso 1: Revisa la bobina dos.", cleaned)
+        assertTrue(AndroidSpeechRecognizerTranscriber.describeSpeechErrorEs(9).contains("Micrófono"))
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Description
@@ -75,6 +76,7 @@ import com.frkqr.obdai.BuildConfig
 import com.frkqr.obdai.engine.model.CopilotProviderId
 import com.frkqr.obdai.engine.model.EngineOperatingRegime
 import com.frkqr.obdai.network.TenantSummaryDto
+import com.frkqr.obdai.service.CabinCopilotLifecycleStatus
 import com.frkqr.obdai.ui.components.GlassCard
 import com.frkqr.obdai.ui.components.GlassGradientButton
 import com.frkqr.obdai.ui.components.GlassStatusPill
@@ -101,9 +103,12 @@ fun LiveCockpitScreen(
     uiState: CockpitMasterUiState,
     onOpenScannerDiscovery: () -> Unit,
     onToggleScreenLockedVoice: (Boolean) -> Unit,
+    onTriggerTalkNow: () -> Unit = {},
+    onSubmitPromptText: (String) -> Unit = {},
     onRequestEngineBayCamera: () -> Unit,
     onNavigateToByok: () -> Unit
 ) {
+    var quickPromptInput by remember { mutableStateOf("") }
     val snap = uiState.liveTelemetry
     val ve = uiState.latestScanReport?.derivedPhysics?.volumetricEfficiencyPct ?: 0.0
     val volts = snap.ecuModuleVoltagePid42 ?: snap.pin16BatteryVoltage ?: 0.0
@@ -302,6 +307,16 @@ fun LiveCockpitScreen(
         }
 
         // 3. Voice Copilot (Screen-Locked) & Vision Engine Camera
+        val voiceStateLabel = when (uiState.cabinVoiceStatus) {
+            CabinCopilotLifecycleStatus.ACTIVE_SPEECH_RECOGNITION -> "Escuchando ahora... habla"
+            CabinCopilotLifecycleStatus.THINKING_COPILOT -> "Consultando ${uiState.selectedProvider.name}..."
+            CabinCopilotLifecycleStatus.SPEAKING_TTS -> "Respondiendo en voz alta..."
+            CabinCopilotLifecycleStatus.LISTENING_SCREEN_LOCK_READY -> "En guardia (\$0 en silencio)"
+            CabinCopilotLifecycleStatus.PAUSED_MUTED -> "Micrófono en pausa"
+            CabinCopilotLifecycleStatus.ERROR_RECOVERABLE -> "Toca Hablar ahora para reintentar"
+            CabinCopilotLifecycleStatus.STOPPED -> "Pantalla bloqueada • \$0 en silencio"
+        }
+
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
             accentGlowColor = if (uiState.screenLockedVoiceEnabled) CockpitPalette.SafeEmerald else null
@@ -325,26 +340,46 @@ fun LiveCockpitScreen(
                                 } else {
                                     CockpitPalette.ElectricCyan.copy(alpha = 0.14f)
                                 }
-                            ),
+                            )
+                            .clickable { onTriggerTalkNow() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Mic,
-                            contentDescription = null,
+                            contentDescription = "Hablar ahora",
                             tint = if (uiState.screenLockedVoiceEnabled) CockpitPalette.SafeEmerald else CockpitPalette.ElectricCyan
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Copiloto por Voz",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = CockpitPalette.TextPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = CockpitPalette.ElectricCyan.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = uiState.selectedProvider.name,
+                                    color = CockpitPalette.ElectricCyan,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         Text(
-                            text = "Copiloto por Voz en Cabina",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CockpitPalette.TextPrimary
-                        )
-                        Text(
-                            text = "Funciona con pantalla bloqueada • \$0 en silencio",
+                            text = voiceStateLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = CockpitPalette.TextSecondary
+                            color = if (uiState.cabinVoiceStatus == CabinCopilotLifecycleStatus.ACTIVE_SPEECH_RECOGNITION) {
+                                CockpitPalette.SafeEmerald
+                            } else {
+                                CockpitPalette.TextSecondary
+                            }
                         )
                     }
                 }
@@ -365,9 +400,21 @@ fun LiveCockpitScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                GlassGradientButton(
+                    text = "Hablar ahora",
+                    icon = Icons.Rounded.Mic,
+                    startColor = CockpitPalette.SafeEmerald,
+                    endColor = CockpitPalette.ElectricCyan,
+                    onClick = onTriggerTalkNow,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp)
+                        .testTag("btn_talk_now_voice")
+                )
+
                 OutlinedButton(
                     onClick = onRequestEngineBayCamera,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, CockpitPalette.ElectricCyan.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .weight(1f)
@@ -380,26 +427,64 @@ fun LiveCockpitScreen(
                         tint = CockpitPalette.ElectricCyan,
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Ojos en el Motor", color = CockpitPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
-                }
-
-                if (!uiState.isAuthenticated) {
-                    OutlinedButton(
-                        onClick = onNavigateToByok,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, CockpitPalette.SubtleBorder),
-                        modifier = Modifier.height(46.dp)
-                    ) {
-                        Icon(Icons.Rounded.Key, contentDescription = null, tint = CockpitPalette.CautionAmber, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("IA", color = CockpitPalette.TextPrimary)
-                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cámara IA", color = CockpitPalette.TextPrimary, fontWeight = FontWeight.SemiBold)
                 }
             }
 
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Quick cabin prompt bar (works by touch or voice, reads reply aloud too!)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = quickPromptInput,
+                    onValueChange = { quickPromptInput = it },
+                    placeholder = { Text("O escribe aquí a tu copiloto...", fontSize = 13.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CockpitPalette.ElectricCyan,
+                        unfocusedBorderColor = CockpitPalette.SubtleBorder,
+                        focusedTextColor = CockpitPalette.TextPrimary,
+                        unfocusedTextColor = CockpitPalette.TextPrimary
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = {
+                        if (quickPromptInput.isNotBlank()) {
+                            onSubmitPromptText(quickPromptInput)
+                            quickPromptInput = ""
+                        }
+                    },
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CockpitPalette.ElectricCyan.copy(alpha = 0.18f))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "Enviar",
+                        tint = CockpitPalette.ElectricCyan
+                    )
+                }
+            }
+
+            uiState.liveUserTranscript?.let { heard ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Tú: \"$heard\"",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CockpitPalette.TextSecondary
+                )
+            }
+
             uiState.latestCopilotMessageEs?.let { copilotMsg ->
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = Color(0x66060D1A),

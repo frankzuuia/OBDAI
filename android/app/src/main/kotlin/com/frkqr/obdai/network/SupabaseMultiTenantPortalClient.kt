@@ -73,6 +73,13 @@ data class TenantMembershipRowDto(
     val tenants: TenantSummaryDto? = null
 )
 
+@Serializable
+data class TenantAiCredentialRowDto(
+    val provider: String,
+    @SerialName("default_model")
+    val defaultModel: String? = null
+)
+
 class SupabaseMultiTenantPortalClient(
     supabaseBaseUrl: String,
     private val publishableKey: String,
@@ -280,6 +287,19 @@ class SupabaseMultiTenantPortalClient(
             val rows = json.decodeFromString<List<TenantMembershipRowDto>>(resp)
             rows.mapNotNull { row -> row.tenants?.let { it to row.role } }
         }
+
+    suspend fun listEnabledTenantAiCredentials(
+        bearerToken: String,
+        tenantId: String
+    ): List<TenantAiCredentialRowDto> = withContext(Dispatchers.IO) {
+        val resp = executeJsonRequest(
+            method = "GET",
+            path = "/rest/v1/tenant_ai_credentials?select=provider,default_model&tenant_id=eq.$tenantId&is_enabled=eq.true&order=updated_at.desc",
+            bearerToken = bearerToken,
+            bodyJson = null
+        )
+        json.decodeFromString<List<TenantAiCredentialRowDto>>(resp)
+    }
 
     suspend fun createOrganizationTenant(
         bearerToken: String,

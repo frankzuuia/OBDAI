@@ -34,6 +34,9 @@ import com.frkqr.obdai.network.TenantSummaryDto
 import com.frkqr.obdai.ota.DirectApkOtaUpdater
 import com.frkqr.obdai.ota.DirectApkReleaseManifest
 import com.frkqr.obdai.security.AndroidKeystoreSecretStore
+import com.frkqr.obdai.service.CabinCopilotLifecycleStatus
+import com.frkqr.obdai.service.CabinRuntimeDependencyRegistry
+import com.frkqr.obdai.service.CabinVoiceLiveStateBus
 import com.frkqr.obdai.service.CopilotCabinForegroundService
 import com.frkqr.obdai.sync.OfflineFirstDiagnosticRepository
 import kotlinx.coroutines.CoroutineScope
@@ -91,6 +94,8 @@ data class CockpitMasterUiState(
 
     // Screen-Locked Cabin Voice & Engine Bay Camera
     val screenLockedVoiceEnabled: Boolean = false,
+    val cabinVoiceStatus: CabinCopilotLifecycleStatus = CabinCopilotLifecycleStatus.STOPPED,
+    val liveUserTranscript: String? = null,
     val latestCopilotMessageEs: String? = null,
     val isCopilotThinking: Boolean = false,
 
@@ -145,11 +150,45 @@ class ObdAiCockpitController(
         private const val KEY_ACCESS_TOKEN = "supabase_access_token"
         private const val KEY_REFRESH_TOKEN = "supabase_refresh_token"
         private const val KEY_PKCE_VERIFIER = "oauth_pkce_verifier"
+        private const val KEY_SELECTED_PROVIDER = "selected_ai_provider"
     }
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
     private val _state = MutableStateFlow(CockpitMasterUiState())
     val state: StateFlow<CockpitMasterUiState> = _state.asStateFlow()
+
+    init {
+        val savedProvRaw = keystoreStore?.getSecret(KEY_SELECTED_PROVIDER)?.uppercase()
+        val savedProv = CopilotProviderId.entries.firstOrNull { it.name == savedProvRaw }
+        if (savedProv != null) {
+            _state.update { it.copy(selectedProvider = savedProv) }
+        }
+
+        CabinRuntimeDependencyRegistry.liveSnapshotProvider = {
+            _state.value.liveTelemetry
+        }
+
+        scope.launch {
+            CabinVoiceLiveStateBus.state.collect { voiceState ->
+                _state.update { cur ->
+                    val liveHeard = voiceState.partialTranscript ?: voiceState.lastUserTranscript
+                    cur.copy(
+                        cabinVoiceStatus = voiceState.status,
+                        screenLockedVoiceEnabled = voiceState.status != CabinCopilotLifecycleStatus.STOPPED,
+                        isCopilotThinking = voiceState.status == CabinCopilotLifecycleStatus.THINKING_COPILOT || cur.isCopilotThinking && voiceState.status == CabinCopilotLifecycleStatus.STOPPED,
+                        liveUserTranscript = liveHeard ?: cur.liveUserTranscript,
+                        latestCopilotMessageEs = voiceState.lastAssistantReply ?: cur.latestCopilotMessageEs,
+                        activeWizard = voiceState.activeWizard ?: cur.activeWizard,
+                        errorBannerMessage = if (voiceState.status == CabinCopilotLifecycleStatus.ERROR_RECOVERABLE && !voiceState.lastErrorMessage.isNullOrBlank()) {
+                            voiceState.lastErrorMessage
+                        } else {
+                            cur.errorBannerMessage
+                        }
+                    )
+                }
+            }
+        }
+    }
 
     fun dismissBanners() {
         _state.update { it.copy(errorBannerMessage = null, statusBannerMessage = null) }
@@ -195,6 +234,26 @@ class ObdAiCockpitController(
                 activeTenant = tenant,
                 activeTenantRole = role,
                 statusBannerMessage = "Espacio activo: ${tenant.name}"
+            )
+        }
+        val tok = _state.value.bearerToken
+        if (tok.isNotBlank()) {
+            scope.launch { syncActiveVaultProviderForTenant(tok, tenant.id) }
+        }
+    }
+
+    private suspend fun syncActiveVaultProviderForTenant(bearerToken: String, tenantId: String) {
+        val creds = runCatching { portalClient.listEnabledTenantAiCredentials(bearerToken, tenantId) }
+            .getOrDefault(emptyList())
+        val top = creds.firstOrNull() ?: return
+        val matched = CopilotProviderId.entries.firstOrNull {
+            it.name.equals(top.provider.trim(), ignoreCase = true)
+        } ?: return
+        keystoreStore?.putSecret(KEY_SELECTED_PROVIDER, matched.name)
+        _state.update {
+            it.copy(
+                selectedProvider = matched,
+                selectedModelInput = top.defaultModel.orEmpty()
             )
         }
     }
@@ -406,6 +465,9 @@ class ObdAiCockpitController(
                 statusBannerMessage = "Conectado a ${primary?.first?.name ?: "tu espacio obdAI"}",
                 errorBannerMessage = null
             )
+        }
+        if (primary != null) {
+            syncActiveVaultProviderForTenant(auth.accessToken, primary.first.id)
         }
     }
 
@@ -881,6 +943,7 @@ class ObdAiCockpitController(
                 putExtra(CopilotCabinForegroundService.EXTRA_SUPABASE_URL, BuildConfig.SUPABASE_URL)
                 putExtra(CopilotCabinForegroundService.EXTRA_PUBLISHABLE_KEY, BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 putExtra(CopilotCabinForegroundService.EXTRA_PROVIDER, cur.selectedProvider.name)
+                putExtra(CopilotCabinForegroundService.EXTRA_MODEL, cur.selectedModelInput.ifBlank { null })
                 putExtra(CopilotCabinForegroundService.EXTRA_VEHICLE_ID, cur.activeVehicleId)
                 putExtra(
                     CopilotCabinForegroundService.EXTRA_EPHEMERAL_AI_KEY,
@@ -897,6 +960,47 @@ class ObdAiCockpitController(
             context.startService(intent)
         }
         _state.update { it.copy(screenLockedVoiceEnabled = enable) }
+    }
+
+    fun triggerImmediateVoiceListen(context: Context) {
+        val cur = _state.value
+        if (!cur.screenLockedVoiceEnabled) {
+            toggleScreenLockedCabinVoice(context, true)
+        } else {
+            val intent = Intent(context, CopilotCabinForegroundService::class.java).apply {
+                action = CopilotCabinForegroundService.ACTION_TRIGGER_IMMEDIATE_LISTEN
+            }
+            context.startService(intent)
+        }
+    }
+
+    fun submitCopilotVoiceOrTextPrompt(context: Context, rawPrompt: String) {
+        val clean = rawPrompt.trim()
+        if (clean.isEmpty()) return
+        val cur = _state.value
+        if (!cur.screenLockedVoiceEnabled) {
+            toggleScreenLockedCabinVoice(context, true)
+        }
+        val intent = Intent(context, CopilotCabinForegroundService::class.java).apply {
+            action = CopilotCabinForegroundService.ACTION_SUBMIT_SPOKEN_TEXT
+            putExtra(CopilotCabinForegroundService.EXTRA_SPOKEN_TRANSCRIPT, clean)
+        }
+        context.startService(intent)
+    }
+
+    private fun pushProviderUpdateToRunningVoiceService(context: Context?) {
+        if (context == null || !_state.value.screenLockedVoiceEnabled) return
+        val cur = _state.value
+        val intent = Intent(context, CopilotCabinForegroundService::class.java).apply {
+            action = CopilotCabinForegroundService.ACTION_UPDATE_PROVIDER_CONFIG
+            putExtra(CopilotCabinForegroundService.EXTRA_PROVIDER, cur.selectedProvider.name)
+            putExtra(CopilotCabinForegroundService.EXTRA_MODEL, cur.selectedModelInput.ifBlank { null })
+            putExtra(
+                CopilotCabinForegroundService.EXTRA_EPHEMERAL_AI_KEY,
+                keystoreStore?.getSecret("byok_${cur.selectedProvider.name.lowercase()}")
+            )
+        }
+        runCatching { context.startService(intent) }
     }
 
     fun analyzeEngineBayPhoto(jpegBytes: ByteArray, userNote: String = "Inspecciona esta pieza del motor y cruza con los sensores OBD-II.") {
@@ -939,15 +1043,18 @@ class ObdAiCockpitController(
         }
     }
 
-    fun setSelectedAiProvider(provider: CopilotProviderId, modelOverride: String = "") {
+    fun setSelectedAiProvider(provider: CopilotProviderId, modelOverride: String = "", context: Context? = null) {
+        keystoreStore?.putSecret(KEY_SELECTED_PROVIDER, provider.name)
         _state.update { it.copy(selectedProvider = provider, selectedModelInput = modelOverride) }
+        pushProviderUpdateToRunningVoiceService(context)
     }
 
     fun saveByokCredential(
         providerWire: String,
         rawApiKey: String,
         defaultModel: String?,
-        saveInTenantCloudVault: Boolean
+        saveInTenantCloudVault: Boolean,
+        context: Context? = null
     ) {
         val cur = _state.value
         if (rawApiKey.trim().length < 8) {
@@ -955,8 +1062,16 @@ class ObdAiCockpitController(
             return
         }
 
+        CopilotProviderId.entries.firstOrNull {
+            it.name.equals(providerWire.trim(), ignoreCase = true)
+        }?.let { matched ->
+            keystoreStore?.putSecret(KEY_SELECTED_PROVIDER, matched.name)
+            _state.update { it.copy(selectedProvider = matched) }
+        }
+
         if (!saveInTenantCloudVault) {
             keystoreStore?.putSecret("byok_${providerWire.lowercase()}", rawApiKey.trim())
+            pushProviderUpdateToRunningVoiceService(context)
             _state.update {
                 it.copy(
                     statusBannerMessage = "Llave $providerWire cifrada localmente en Android Keystore (AES-256-GCM).",
@@ -982,6 +1097,7 @@ class ObdAiCockpitController(
                     defaultModel = defaultModel,
                     label = "${cur.activeTenant.name} - $providerWire"
                 )
+                pushProviderUpdateToRunningVoiceService(context)
                 _state.update {
                     it.copy(
                         statusBannerMessage = "Llave $providerWire cifrada en Supabase Vault para ${cur.activeTenant.name}.",
